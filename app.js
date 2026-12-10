@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -398,7 +398,8 @@ function periodeFenster(m) {
   const z = zyklusAm(m, heute());
   const sp = z && z.eisprungSicher ? Math.min(2, m.spanne) : m.spanne;
   let von = plus(np.datum, -sp);
-  if (von <= heute()) von = plus(heute(), 1);
+  /* Spanne beginnt frühestens morgen, am erwarteten Tag selbst schon heute */
+  if (von <= heute()) von = np.in === 0 ? heute() : plus(heute(), 1);
   return { ...np, von, bis: plus(np.datum, sp), spanne: sp };
 }
 function datumsBereich(a, b) {
@@ -1527,6 +1528,14 @@ function vorratEinstellungen() {
       </div>
       <label class="feld"><span>Token (leer lassen, wenn dein Mausi-Token auch das Vorrat-Repo darf)</span><input type="password" id="vr-token" autocomplete="off" placeholder="github_pat_…"></label>
       <p class="fehler" role="alert">${esc(vr.fehler || '')}</p>
+      ${vr.tokenLink && !vr.laeuft ? `<div class="hinweis-box">So bekommst du einen passenden Token:
+        <ol>
+          <li><a href="${esc(tokenLink(st.owner || ''))}" target="_blank" rel="noopener">Token auf GitHub erstellen</a> (Name und Rechte sind schon ausgefüllt)</li>
+          <li>Bei „Repository access“: <strong>Only select repositories</strong> → <strong>vorrat-daten</strong></li>
+          <li>Ganz unten „Generate token“, den Token kopieren</li>
+          <li>Hier oben ins Feld „Token“ einfügen und nochmal „Haushalte suchen“</li>
+        </ol></div>` : ''}
+      ${vr.ordnerVorschlag?.length && !vr.laeuft ? `<div class="vr-liste">${vr.ordnerVorschlag.map((o) => `<button class="knopf zweit" data-action="vr-ordner" data-ordner="${esc(o)}">📁 ${esc(o)}</button>`).join('')}</div>` : ''}
       <button class="knopf zweit" data-action="vr-suchen" ${vr.laeuft ? 'disabled' : ''}>${vr.laeuft ? 'Suche …' : 'Haushalte suchen'}</button>
       ${gefunden}
     </details>`;
@@ -1709,6 +1718,35 @@ function periodeEnde(datum) {
 }
 
 /* ---------- Aktionen ---------- */
+/* Warum wurde nichts gefunden? Repo, Token, Branch oder Ordner. Wirft immer eine verständliche Meldung. */
+async function vrUrsache(c, mausiToken, vr) {
+  const name = `${c.owner}/${c.repo}`;
+  const repo = await GH.anfrage('GET', '', { c });
+  if (repo.status === 401) throw new GhFehler('Der Token ist ungültig oder abgelaufen.');
+  if (repo.status === 404 || repo.status === 403) {
+    vr.tokenLink = true;
+    throw new GhFehler(mausiToken
+      ? `Dein Mausi-Token darf nicht auf „${name}“ zugreifen. Trag unten einen Token ein, der das darf.`
+      : `Dieser Token darf nicht auf „${name}“ zugreifen (oder das Repo heißt anders).`);
+  }
+  if (!repo.ok) throw await ghFehler(repo);
+  const ast = await GH.anfrage('GET', '/branches/' + encodeURIComponent(c.branch), { c });
+  if (ast.status === 404) {
+    const info = await repo.json().catch(() => ({}));
+    throw new GhFehler(`Den Branch „${c.branch}“ gibt es in „${name}“ nicht${info.default_branch ? `, er heißt „${info.default_branch}“` : ''}.`);
+  }
+  const wurzel = await GH.anfrage('GET', '/contents?ref=' + encodeURIComponent(c.branch), { c });
+  const ordner = wurzel.ok ? (await wurzel.json().catch(() => [])).filter((f) => f && f.type === 'dir').map((f) => String(f.name)) : [];
+  vr.ordnerVorschlag = ordner.filter((n) => /^[\w.-]+$/.test(n)).slice(0, 8);
+  throw new GhFehler(ordner.length
+    ? `Den Ordner „${c.dir}“ gibt es in „${name}“ nicht. Tipp einen der Ordner unten an.`
+    : `In „${name}“ gibt es noch keine Haushalte. Öffne zuerst den Vorratsplaner und synchronisiere ihn.`);
+}
+function tokenLink(owner) {
+  const q = new URLSearchParams({ name: 'Mausi Vorrat', description: 'Mausi darf die Einkaufsliste im Vorratsplaner ergänzen', target_name: owner || '', expires_in: '366', contents: 'write' });
+  return 'https://github.com/settings/personal-access-tokens/new?' + q.toString();
+}
+
 function einstellungenErneuern() {
   if (sheetOffen() && $('#sheet').dataset.art === 'einstellungen') sheetErneuern(einstellungen());
 }
@@ -1801,17 +1839,20 @@ const AKTION = {
     const repo = teile.length >= 2 ? teile[1] : teile[0];
     const token = vr.token || S.config.sync?.token;
     vr.liste = null;
+    vr.ordnerVorschlag = null;
     if (!owner || !repo || !/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) { vr.fehler = 'Bitte das Repo als „name/vorrat-daten“ eintragen.'; return einstellungenErneuern(); }
     if (!token) { vr.fehler = 'Bitte einen Token eintragen.'; return einstellungenErneuern(); }
     const c = { owner, repo, branch: vr.branch || 'main', dir: (vr.ordner || 'haushalte').replace(/^\/+|\/+$/g, ''), token };
     vr.laeuft = true;
     vr.fehler = '';
     einstellungenErneuern();
+    vr.tokenLink = false;
     try {
       const r = await GH.anfrage('GET', GH.inhalt(c.dir) + '?ref=' + encodeURIComponent(c.branch), { c });
-      if (r.status === 404) throw new GhFehler('Nicht gefunden. Stimmen Repo, Ordner und Branch? Und darf der Token auf dieses Repo zugreifen?');
+      if (r.status === 404 || r.status === 403) await vrUrsache(c, !vr.token, vr);
       if (!r.ok) throw await ghFehler(r);
       const j = await r.json();
+      if (!Array.isArray(j)) throw new GhFehler(`„${c.dir}“ ist eine Datei, kein Ordner. Im Vorratsplaner heißt der Ordner meist „haushalte“.`);
       const dateien = (Array.isArray(j) ? j : []).filter((f) => f.type === 'file' && /^[\w.-]+\.json$/.test(f.name)).slice(0, 12);
       const liste = [];
       for (const f of dateien) {
@@ -1830,6 +1871,7 @@ const AKTION = {
     vr.offen = true;
     einstellungenErneuern();
   },
+  'vr-ordner'(el) { const vr = vrFormular(); vr.ordner = el.dataset.ordner; einstellungenErneuern(); AKTION['vr-suchen'](); },
   async 'vr-waehlen'(el) {
     const vr = UI.vr || {};
     const id = el.dataset.id;

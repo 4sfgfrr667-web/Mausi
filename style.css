@@ -302,7 +302,7 @@ details.manuell summary { cursor: pointer; color: var(--ink-2); padding: 6px 0; 
 .pw.an { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
 .ehrlich, .hinweis-box { background: var(--tint); border-radius: 22px; padding: 18px; }
-.hinweis-box ul { margin: 6px 0 0; padding-left: 20px; }
+.hinweis-box ul, .hinweis-box ol { margin: 6px 0 0; padding-left: 20px; }
 .hinweis-box li { margin: 4px 0; }
 .aufklapp details { border-bottom: 1px solid var(--line); padding: 4px 0; }
 .aufklapp summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
