@@ -141,6 +141,25 @@ p { margin: 0 0 10px; }
 .held-satz { font-size: 17px; max-width: 34ch; margin: 6px auto 16px; }
 .held-knoepfe { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
+/* Phasen-Leiste */
+.pl-balken { position: relative; display: flex; gap: 3px; height: 12px; margin: 6px 0 14px; }
+.pl-balken span { border-radius: 999px; min-width: 6px; }
+.pl-heute { position: absolute; top: -6px; width: 5px; height: 24px; border-radius: 3px; background: var(--ink); transform: translateX(-50%); box-shadow: 0 0 0 2.5px var(--bg); }
+.pl-liste { list-style: none; padding: 0; margin: 0; }
+.pl-liste button { width: 100%; display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
+.pl-liste li:last-child button { border-bottom: 0; }
+.pl-liste .jetzt .pl-name { font-weight: 700; }
+.pl-name em { font-style: normal; font-size: 12px; font-weight: 650; background: var(--ink); color: var(--bg); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
+.pl-datum { color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Eisprung-Zeichen und Scanner */
+.eisprung-zeichen { margin: 8px 0 4px; border-top: 1px solid var(--line); padding-top: 6px; }
+.eisprung-zeichen summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.scanner { position: relative; border-radius: 20px; overflow: hidden; background: #000; aspect-ratio: 1; margin: 12px 0; }
+.scanner video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-rahmen { position: absolute; inset: 16%; border: 3px solid rgba(255, 255, 255, .85); border-radius: 20px; }
+.kz.k-sicher::before { width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--c-eisprung); }
+
 .legende { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 13px; color: var(--ink-2); }
 .legende li { display: flex; align-items: center; gap: 6px; }
 .perle-mini { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }

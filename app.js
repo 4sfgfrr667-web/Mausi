@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -120,21 +120,89 @@ function geaendert() {
 }
 
 /* ---------- Zyklus-Modell ---------- */
+function median(a) {
+  const x = [...a].sort((p, q) => p - q);
+  const n = x.length;
+  return n ? (n % 2 ? x[(n - 1) / 2] : (x[n / 2 - 1] + x[n / 2]) / 2) : null;
+}
+
+/* Eisprung aus Ovulationstest (LH) oder Temperatur erkennen.
+   LH positiv: Eisprung meist am Tag danach.
+   Temperatur: drei Messungen über dem Höchstwert der sechs davor, die dritte mindestens 0,2 °C höher
+   ("3-über-6-Regel"); Eisprung am Tag vor der ersten hohen Messung. */
+function eisprungMarker(sie, start, ende) {
+  const e = sie.eintraege || {};
+  const tage = Object.keys(e).filter((d) => d >= start && (!ende || d < ende) && e[d] && !e[d].geloescht).sort();
+  for (const d of tage) if (e[d].lh === 1) return { tag: tageZwischen(start, d) + 2, art: 'lh' };
+  const t = tage.filter((d) => typeof e[d].temp === 'number').map((d) => ({ d, v: e[d].temp }));
+  for (let i = 6; i + 2 < t.length; i++) {
+    const vorher = Math.max(...t.slice(i - 6, i).map((x) => x.v));
+    if (t[i].v > vorher && t[i + 1].v > vorher && t[i + 2].v >= vorher + 0.2) return { tag: Math.max(1, tageZwischen(start, t[i].d)), art: 'temp' };
+  }
+  return null;
+}
+
+/* Statistik über ihre Zyklen:
+   - gewichteter Durchschnitt, der jüngste Zyklus zählt am meisten (Gewicht 0,65 hoch Alter),
+   - einzelne Ausreißer (mehr als 6 Tage bzw. 3 MAD vom Median) fließen nicht ein,
+   - bis drei Zyklen da sind, zählt ihr angegebener Startwert mit,
+   - Spanne aus der gewichteten Standardabweichung,
+   - Lutealphase (Eisprung bis Periode) persönlich, sobald Eisprünge erkannt wurden, sonst 13 Tage. */
 function modell(sie) {
   if (!sie) return null;
   const per = (sie.perioden || []).filter((p) => !p.geloescht && p.start).sort((a, b) => (a.start < b.start ? -1 : 1));
   const starts = [];
   for (const p of per) if (starts[starts.length - 1] !== p.start) starts.push(p.start);
-  const laengen = [];
-  for (let i = 1; i < starts.length; i++) {
-    const d = tageZwischen(starts[i - 1], starts[i]);
-    if (d >= 15 && d <= 60) laengen.push(d);
+  const marker = {};
+  for (let i = 0; i < starts.length; i++) {
+    const mk = eisprungMarker(sie, starts[i], starts[i + 1] || null);
+    if (mk) marker[starts[i]] = mk;
   }
-  const letzte = laengen.slice(-6);
-  const L = clamp(letzte.length ? Math.round(avg(letzte)) : sie.zyklus?.laenge || 28, 18, 60);
+  const zyklen = [];
+  for (let i = 1; i < starts.length; i++) {
+    const len = tageZwischen(starts[i - 1], starts[i]);
+    if (len >= 15 && len <= 60) zyklen.push({ start: starts[i - 1], len, marker: marker[starts[i - 1]] || null });
+  }
+  const juengste = zyklen.slice(-12);
+  let liste = juengste.map((z, i) => ({ len: z.len, alter: juengste.length - 1 - i }));
+  let ausreisser = 0;
+  if (liste.length >= 4) {
+    const med = median(liste.map((x) => x.len));
+    const mad = median(liste.map((x) => Math.abs(x.len - med)));
+    const gut = liste.filter((x) => Math.abs(x.len - med) <= Math.max(6, 3 * mad));
+    ausreisser = liste.length - gut.length;
+    liste = gut;
+  }
+  const startwert = sie.zyklus?.laenge || 28;
+  const wPrior = liste.length >= 3 ? 0 : 1;
+  let sw = wPrior, summe = wPrior * startwert;
+  for (const x of liste) { const w = Math.pow(0.65, x.alter); sw += w; summe += w * x.len; }
+  const Lroh = summe / sw;
+  let sd = 3;
+  if (liste.length >= 3) {
+    let v = 0, sw2 = 0;
+    for (const x of liste) { const w = Math.pow(0.65, x.alter); v += w * (x.len - Lroh) ** 2; sw2 += w; }
+    sd = Math.sqrt(v / sw2);
+  }
+  const luts = zyklen.filter((z) => z.marker).map((z) => z.len - z.marker.tag).filter((x) => x >= 7 && x <= 18).slice(-6);
+  const lut = luts.length ? Math.round(avg(luts)) : 13;
   const pl = per.filter((p) => p.ende).map((p) => tageZwischen(p.start, p.ende) + 1).filter((x) => x >= 1 && x <= 12).slice(-6);
-  const P = clamp(pl.length ? Math.round(avg(pl)) : sie.zyklus?.periode || 5, 1, 12);
-  return { per, starts, L, P, n: letzte.length, min: letzte.length ? Math.min(...letzte) : null, max: letzte.length ? Math.max(...letzte) : null };
+  let P = sie.zyklus?.periode || 5;
+  if (pl.length) {
+    let w = 0, ss = 0;
+    pl.forEach((x, i) => { const g = Math.pow(0.65, pl.length - 1 - i); w += g; ss += g * x; });
+    P = Math.round(ss / w);
+  }
+  return {
+    per, starts, marker,
+    L: clamp(Math.round(Lroh), 18, 60),
+    P: clamp(P, 1, 12),
+    n: liste.length, alle: zyklen.length, ausreisser,
+    sd, spanne: clamp(Math.round(1.3 * sd), 1, 7),
+    lut, lutN: luts.length,
+    min: liste.length ? Math.min(...liste.map((x) => x.len)) : null,
+    max: liste.length ? Math.max(...liste.map((x) => x.len)) : null,
+  };
 }
 
 function phaseVon(tag, L, P, O) {
@@ -157,19 +225,22 @@ function zyklusAm(m, datum) {
   let start = s[i];
   let laenge;
   let art = 'echt';
+  let mk = m.marker[start] || null;
   const letzter = i === s.length - 1;
   if (!letzter) {
     laenge = tageZwischen(start, s[i + 1]);
   } else {
-    let naechster = plus(start, m.L);
+    const Lakt = mk ? clamp(mk.tag + m.lut, 15, 60) : m.L;
+    let naechster = plus(start, Lakt);
     if (naechster <= h) naechster = plus(h, 1);
     if (datum < naechster) {
-      laenge = m.L;
+      laenge = Lakt;
     } else {
       const k = Math.floor(tageZwischen(naechster, datum) / m.L);
       start = plus(naechster, k * m.L);
       laenge = m.L;
       art = 'prognose';
+      mk = null;
     }
   }
   const tag = tageZwischen(start, datum) + 1;
@@ -179,10 +250,11 @@ function zyklusAm(m, datum) {
     const p = m.per.filter((x) => x.start === start).pop();
     if (p && p.ende) { P = tageZwischen(p.start, p.ende) + 1; periodeEnde = p.ende; }
   }
-  const O = Math.max(P + 2, laenge - 13);
+  const O = mk ? clamp(mk.tag, P + 1, Math.max(P + 1, laenge - 2)) : Math.max(P + 2, laenge - m.lut);
   const phase = phaseVon(tag, laenge, P, O);
   return {
     start, tag, laenge, P, O, phase, art, periodeEnde,
+    eisprungSicher: !!mk, eisprungArt: mk ? mk.art : null,
     aktuell: letzter && art === 'echt',
     komplett: !letzter && art === 'echt',
     verspaetet: phase === 'spaet',
@@ -238,7 +310,7 @@ function typisch(z) {
   return { energie: e, stimmung: s, lust: l, schmerz: sch };
 }
 
-const schluessel = (z) => (z.tag <= z.laenge - 14 ? 'v' + z.tag : 'h' + (z.laenge - z.tag + 1));
+const schluessel = (z) => (z.tag <= z.O ? 'v' + z.tag : 'h' + (z.laenge - z.tag + 1));
 
 /* Eigenes Muster aus ihren Einträgen */
 function persoenlich(sie, m) {
@@ -300,6 +372,28 @@ function naechstePeriode(m) {
   }
   return null;
 }
+function periodeFenster(m) {
+  const np = naechstePeriode(m);
+  if (!np) return null;
+  const z = zyklusAm(m, heute());
+  const sp = z && z.eisprungSicher ? Math.min(2, m.spanne) : m.spanne;
+  let von = plus(np.datum, -sp);
+  if (von <= heute()) von = plus(heute(), 1);
+  return { ...np, von, bis: plus(np.datum, sp), spanne: sp };
+}
+function datumsBereich(a, b) {
+  const da = parse(a), db = parse(b);
+  if (a === b) return datumKurz(a);
+  if (da.getMonth() === db.getMonth()) return `${da.getDate()}.–${db.getDate()}. ${MONATE[db.getMonth()].slice(0, 3)}.`;
+  return `${datumKurz(a)} – ${datumKurz(b)}`;
+}
+function periodeSatz(m, z) {
+  if (z.verspaetet) return '';
+  const f = periodeFenster(m);
+  if (!f) return '';
+  if (f.in <= 2) return `Nächste Periode wahrscheinlich ${relativ(f.in)}.`;
+  return `Nächste Periode um den ${datumKurz(f.datum)} (${datumsBereich(f.von, f.bis)})`;
+}
 function naechsteFruchtbar(m) {
   if (!m) return null;
   const h = heute();
@@ -317,6 +411,10 @@ function hinweise(m, pers, fuerIhn) {
   if (!a.length) return out;
   const wer = fuerIhn ? ihrName() : null;
   const z0 = a[0];
+  if (z0.eisprungSicher && z0.tag > z0.O && z0.phase !== 'periode') {
+    const wie = z0.eisprungArt === 'lh' ? 'den Ovulationstest' : 'die Temperatur';
+    out.push(fuerIhn ? `Ihr Eisprung wurde über ${wie} erkannt. Die Vorhersage ist jetzt genauer.` : `Dein Eisprung wurde über ${wie} erkannt. Die Vorhersage ist jetzt genauer.`);
+  }
   if (z0.verspaetet) {
     out.push(fuerIhn ? `Die Periode ist ${z0.tag - z0.laenge} Tage später dran als berechnet.` : `Deine Periode ist ${z0.tag - z0.laenge} Tage später dran als berechnet.`);
   }
@@ -368,6 +466,43 @@ function perlenkette(z, opts = {}) {
     <text x="160" y="196" class="kette-zahl" text-anchor="middle">${z.tag}</text>
     <text x="160" y="232" class="kette-phase" text-anchor="middle" style="fill:color-mix(in srgb, ${tf} 78%, var(--ink))">${esc(name)}</text>
   </svg>`;
+}
+
+function phasenBereiche(z) {
+  const L = z.laenge, P = z.P, O = z.O;
+  return [
+    ['periode', 1, Math.min(P, L)],
+    ['follikel', P + 1, O - 6],
+    ['eisprung', Math.max(P + 1, O - 5), Math.min(O + 1, L)],
+    ['luteal', O + 2, L - 5],
+    ['vorher', Math.max(O + 2, L - 4), L],
+  ].filter(([, a, b]) => b >= a).map(([k, a, b]) => ({ k, von: a, bis: b, vonDatum: plus(z.start, a - 1), bisDatum: plus(z.start, b - 1) }));
+}
+function phasenBlock(z, titel) {
+  const b = phasenBereiche(z);
+  const L = Math.max(z.laenge, z.tag);
+  const pos = ((Math.min(z.tag, L) - 0.5) / L) * 100;
+  const ziel = rolle() === 'sie' ? 'essen' : 'tipps';
+  return `<section class="block phasen-block">
+    <h2>${esc(titel)}</h2>
+    <div class="pl-balken" aria-hidden="true">
+      ${b.map((x) => `<span style="flex:${x.bis - x.von + 1};background:${farbe(x.k)}"></span>`).join('')}
+      ${z.tag > z.laenge ? `<span style="flex:${z.tag - z.laenge};background:var(--line)"></span>` : ''}
+      <i class="pl-heute" style="left:${pos.toFixed(1)}%"></i>
+    </div>
+    <ul class="pl-liste">${b
+      .map((x) => {
+        const jetzt = !z.verspaetet && z.tag >= x.von && z.tag <= x.bis;
+        const name = x.k === 'eisprung' ? (z.eisprungSicher ? 'Eisprung (erkannt)' : 'Eisprung und fruchtbare Tage') : INHALT.phasen[x.k].name;
+        return `<li class="${jetzt ? 'jetzt' : ''}"><button data-action="phase-oeffnen" data-phase="${x.k}" data-ziel="${ziel}">
+          <span class="perle-mini" style="background:${farbe(x.k)}"></span>
+          <span class="pl-name">${esc(name)}${jetzt ? ' <em>jetzt</em>' : ''}</span>
+          <span class="pl-datum">${esc(datumsBereich(x.vonDatum, x.bisDatum))}</span>
+        </button></li>`;
+      })
+      .join('')}</ul>
+    ${z.art === 'echt' && !z.eisprungSicher && z.aktuell ? `<p class="klein-text">Der Eisprung ist aus dem Kalender geschätzt.${rolle() === 'sie' ? ' Mit Ovulationstest oder Temperatur im Tagebuch wird er genauer.' : ''}</p>` : ''}
+  </section>`;
 }
 
 function legende() {
@@ -523,10 +658,11 @@ function onboarding() {
     return `<section class="ob">
       <button class="zurueck" data-action="ob-schritt" data-schritt="start">${ICON.zurueck}Zurück</button>
       <h1 class="ob-titel klein">Verbindungscode</h1>
-      <p class="ob-text">Dein Partner kann in seinen Einstellungen unter „Einladen“ einen Code für dich erstellen. Füge ihn hier ein.</p>
-      <label class="feld"><span>Code</span><textarea id="ob-code" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="M1.…">${esc(ob.code || '')}</textarea></label>
+      <p class="ob-text">Dein Partner öffnet in seiner App die Einstellungen und tippt auf „Einladen“. Dann erscheint ein QR-Code.</p>
+      <button class="knopf" data-action="scannen" data-ziel="ob">${ICON.foto}QR-Code scannen</button>
+      <label class="feld"><span>Oder den Code einfügen</span><textarea id="ob-code" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="M1.…">${esc(ob.code || '')}</textarea></label>
       <p class="fehler" role="alert">${esc(ob.fehler || '')}</p>
-      <button class="knopf" data-action="ob-code">Verbinden</button>
+      <button class="knopf zweit" data-action="ob-code">Mit diesem Code verbinden</button>
     </section>`;
   }
   if (s === 'namen') {
@@ -591,14 +727,15 @@ function freigabeSchalter(f, prefix) {
 function verbindenFormular(ob = {}) {
   const c = S.config?.sync || {};
   return `<div class="verbinden">
-    <label class="feld"><span>Verbindungscode</span><textarea id="vb-code" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="M1.…"></textarea></label>
+    <button class="knopf zweit" data-action="scannen" data-ziel="vb">${ICON.foto}QR-Code scannen</button>
+    <label class="feld"><span>Oder Verbindungscode einfügen</span><textarea id="vb-code" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="M1.…"></textarea></label>
     <details class="manuell" ${ob.manuell ? 'open' : ''}>
       <summary>Oder selbst eintragen</summary>
       <label class="feld"><span>GitHub-Name des Repo-Besitzers</span><input id="vb-owner" type="text" autocapitalize="off" autocomplete="off" value="${esc(c.owner || '')}"></label>
-      <label class="feld"><span>Name des privaten Repos</span><input id="vb-repo" type="text" autocapitalize="off" autocomplete="off" value="${esc(c.repo || 'Mausi')}"></label>
+      <label class="feld"><span>Name des privaten Daten-Repos</span><input id="vb-repo" type="text" autocapitalize="off" autocomplete="off" value="${esc(c.repo || 'mausi-daten')}"></label>
       <label class="feld"><span>Token</span><input id="vb-token" type="password" autocomplete="off" value=""></label>
       <div class="zwei-felder">
-        <label class="feld"><span>Branch</span><input id="vb-branch" type="text" autocapitalize="off" value="${esc(c.branch || 'daten')}"></label>
+        <label class="feld"><span>Branch</span><input id="vb-branch" type="text" autocapitalize="off" value="${esc(c.branch || 'main')}"></label>
         <label class="feld"><span>Ordner</span><input id="vb-pfad" type="text" autocapitalize="off" value="${esc(c.pfad || 'daten')}"></label>
       </div>
       <p class="klein-text">Der Token braucht nur Zugriff auf dieses eine Repo mit „Contents: Read and write“. Wie das geht, steht in der Anleitung im Repo.</p>
@@ -625,7 +762,6 @@ function heuteSie() {
   const z = zyklusAm(m, h);
   const pers = persCache();
   const p = prognose(m, pers, h);
-  const np = naechstePeriode(m);
   const inPeriode = periodeEcht(m, h);
   const offen = inPeriode && !inPeriode.ende;
   const ph = INHALT.phasen[z.phase];
@@ -633,13 +769,14 @@ function heuteSie() {
   html += `<section class="held">
     ${perlenkette(z)}
     <p class="held-satz">${z.verspaetet ? 'Deine Periode lässt auf sich warten.' : esc(ph.kurz)}
-      ${np && !z.verspaetet ? `<br><span class="leise">Nächste Periode ${np.in <= 2 ? relativ(np.in) : 'in etwa ' + np.in + ' Tagen'}.</span>` : ''}</p>
+      ${periodeSatz(m, z) ? `<br><span class="leise">${esc(periodeSatz(m, z))}</span>` : ''}</p>
     <div class="held-knoepfe">
       ${offen ? `<button class="knopf" data-action="periode-ende" data-datum="${h}">Periode ist vorbei</button>`
         : `<button class="knopf" data-action="periode-start" data-datum="${h}">Periode hat heute begonnen</button>`}
       <button class="knopf zweit" data-action="periode-anderer-tag">Anderer Tag</button>
     </div>
-  </section>`;
+  </section>
+  ${phasenBlock(z, 'Deine Phasen in diesem Zyklus')}`;
 
   html += `<section class="block">
     <h2>So fühlst du dich wahrscheinlich</h2>
@@ -710,6 +847,12 @@ function checkinBlock(datum, imSheet) {
     <div class="chips">${INHALT.symptome
       .map((s) => `<button class="chip ${(e.symptome || []).includes(s) ? 'an' : ''}" aria-pressed="${(e.symptome || []).includes(s)}" data-action="symptom" data-datum="${datum}" data-wert="${esc(s)}">${esc(s)}</button>`)
       .join('')}</div>
+    <details class="eisprung-zeichen" ${UI.zeichenOffen || typeof e.lh === 'number' || typeof e.temp === 'number' ? 'open' : ''}>
+      <summary>Eisprung bestimmen (optional)</summary>
+      <p class="klein-text">Mit Ovulationstests oder der Temperatur direkt nach dem Aufwachen erkennt die App deinen echten Eisprung und sagt die nächste Periode genauer voraus.</p>
+      <div class="ci-zeile"><span class="ci-label">Ovulationstest (LH)</span>${wahl('lh', [0, 1], ['negativ', 'positiv'])}</div>
+      <label class="feld"><span>Temperatur nach dem Aufwachen (°C)</span><input type="text" inputmode="decimal" autocomplete="off" data-feld="temp" data-datum="${datum}" placeholder="z. B. 36,45" value="${typeof e.temp === 'number' ? String(e.temp).replace('.', ',') : ''}"></label>
+    </details>
     <label class="feld"><span>Notiz${S.eigen.freigabe?.notizen ? '' : ' (nur für dich)'}</span><textarea rows="2" data-feld="notiz" data-datum="${datum}">${esc(e.notiz || '')}</textarea></label>
   </section>`;
 }
@@ -759,14 +902,13 @@ function heuteEr() {
   const pers = persCache();
   const p = prognose(m, pers, h);
   const ph = INHALT.phasen[z.phase];
-  const np = naechstePeriode(m);
 
   html += `<section class="held">
     ${perlenkette(z, { oben: name + ' ist an Tag' })}
     <p class="held-satz">${z.verspaetet ? 'Ihre Periode lässt auf sich warten.' : esc(ph.kurz)}
-      ${np && !z.verspaetet ? `<br><span class="leise">Nächste Periode ${np.in <= 2 ? relativ(np.in) : 'in etwa ' + np.in + ' Tagen'}.</span>` : ''}</p>
-    ${legende()}
-  </section>`;
+      ${periodeSatz(m, z) ? `<br><span class="leise">${esc(periodeSatz(m, z))}</span>` : ''}</p>
+  </section>
+  ${phasenBlock(z, 'Ihre Phasen in diesem Zyklus')}`;
 
   const e = sie.eintraege?.[h];
   let echt = '';
@@ -865,7 +1007,7 @@ function kalender() {
       if (echt) { cls += ' k-periode'; label += ', Periode'; }
       else if (z && z.tag <= z.P && (z.art === 'prognose' || ds > h)) { cls += ' k-prognose'; label += ', Periode erwartet'; }
       else if (z && z.fruchtbar && !z.verspaetet) { cls += ' k-fruchtbar'; label += ', fruchtbar'; }
-      if (z && z.eisprungTag && !z.verspaetet) { cls += ' k-eisprung'; label += ', Eisprung geschätzt'; }
+      if (z && z.eisprungTag && !z.verspaetet) { cls += z.eisprungSicher ? ' k-eisprung k-sicher' : ' k-eisprung'; label += z.eisprungSicher ? ', Eisprung erkannt' : ', Eisprung geschätzt'; }
       if (z && !echt) stil = `--pf:${farbe(z.phase)}`;
     }
     if (ds === h) { cls += ' k-heute'; label += ', heute'; }
@@ -885,20 +1027,26 @@ function kalender() {
       <li><span class="kl kl-periode"></span>Periode</li>
       <li><span class="kl kl-prognose"></span>Periode erwartet</li>
       <li><span class="kl kl-fruchtbar"></span>Fruchtbare Tage</li>
-      <li><span class="kl kl-eisprung"></span>Eisprung (geschätzt)</li>
+      <li><span class="kl kl-eisprung"></span>Eisprung</li>
+      <li><span class="kl" style="background:color-mix(in srgb, var(--c-follikel) 22%, transparent)"></span>Follikelphase</li>
+      <li><span class="kl" style="background:color-mix(in srgb, var(--c-luteal) 22%, transparent)"></span>Lutealphase</li>
+      <li><span class="kl" style="background:color-mix(in srgb, var(--c-vorher) 22%, transparent)"></span>Vor der Periode</li>
     </ul>
     ${UI.monat !== h.slice(0, 7) ? `<button class="link" data-action="monat-heute">Zurück zu heute</button>` : ''}
   </section>`;
   if (m && !versteckt) {
+    const zh = zyklusAm(m, h);
+    if (zh) html += phasenBlock(zh, erIstEr ? 'Ihre Phasen in diesem Zyklus' : 'Deine Phasen in diesem Zyklus');
     html += `<section class="block">
       <h2>${erIstEr ? 'Ihr Zyklus' : 'Dein Zyklus'} in Zahlen</h2>
       <dl class="zahlen">
         <div><dt>Zykluslänge</dt><dd>${m.L} Tage</dd></div>
+        <div><dt>Genauigkeit</dt><dd>± ${m.spanne} ${m.spanne === 1 ? 'Tag' : 'Tage'}</dd></div>
         <div><dt>Periode</dt><dd>${m.P} Tage</dd></div>
-        <div><dt>Perioden eingetragen</dt><dd>${m.starts.length}</dd></div>
-        ${m.n >= 2 ? `<div><dt>Schwankung</dt><dd>${m.min}–${m.max} Tage</dd></div>` : ''}
+        <div><dt>Lutealphase</dt><dd>${m.lut} Tage</dd></div>
       </dl>
-      <p class="klein-text">${m.n >= 1 ? `Berechnet aus ${m.n === 1 ? 'einem vollständigen Zyklus' : m.n + ' vollständigen Zyklen'}.` : 'Noch geschätzt. Ab der zweiten eingetragenen Periode rechnet die App mit echten Werten.'} Den Eisprung kann ein Kalender nur schätzen, er verschiebt sich oft um mehrere Tage.</p>
+      <p class="klein-text">${m.n >= 1 ? `Berechnet aus ${m.n === 1 ? 'einem vollständigen Zyklus' : m.n + ' vollständigen Zyklen'}${m.n >= 2 ? ` (${m.min} bis ${m.max} Tage)` : ''}, neuere zählen mehr.` : 'Noch geschätzt aus dem Startwert. Ab der zweiten eingetragenen Periode rechnet die App mit echten Werten.'}${m.ausreisser ? ` ${m.ausreisser === 1 ? 'Ein ungewöhnlicher Zyklus wurde' : m.ausreisser + ' ungewöhnliche Zyklen wurden'} nicht mitgerechnet.` : ''} ${m.lutN ? `Die Lutealphase stammt aus ${m.lutN} erkannten Eisprüngen.` : 'Die Lutealphase ist ein Durchschnittswert, bis Eisprünge erkannt wurden.'}</p>
+      <button class="link" data-action="wissen-prognose">So rechnet die App</button>
     </section>`;
   }
   if (!erIstEr) {
@@ -1042,7 +1190,7 @@ function wissen() {
   </section>
   <section class="karten">
     ${karten
-      .map((k) => `<article class="wissen-karte">
+      .map((k) => `<article class="wissen-karte" id="karte-${esc(k.id)}">
         <header>${staerkeBadge(k.staerke)}<h2>${esc(k.titel)}</h2></header>
         <p>${esc(k.text)}</p>
         <p class="fazit">${esc(k.fazit)}</p>
@@ -1129,6 +1277,7 @@ function sheetAuf(html, opts = {}) {
   fotosEinsetzen();
 }
 function sheetZu() {
+  scannerStoppen();
   const s = $('#sheet');
   s.classList.remove('auf');
   document.body.classList.remove('sheet-offen');
@@ -1203,7 +1352,7 @@ function einladenSheet(tokenPartner) {
   } catch (e) { qr = ''; }
   const name = partnerName();
   return `<h2>${esc(name)} einladen</h2>
-    <p>${esc(name)} scannt den Code mit der Handy-Kamera oder du schickst den Link. Wer den Code hat, kann eure Daten lesen und schreiben. Schick ihn also nur an ${esc(name)}.</p>
+    <p>Wer diesen Code hat, kann eure Daten lesen und schreiben. Zeig ihn also nur ${esc(name)}, am besten direkt von Handy zu Handy.</p>
     <label class="feld"><span>Eigener Token für ${esc(name)} (empfohlen)</span><input type="password" id="einladen-token" autocomplete="off" value="${esc(tokenPartner || '')}" placeholder="Leer lassen = dein Token wird mitgegeben"></label>
     <button class="knopf zweit" data-action="einladen-neu">Code mit diesem Token erstellen</button>
     <div class="qr">${qr}</div>
@@ -1211,7 +1360,7 @@ function einladenSheet(tokenPartner) {
       ${navigator.share ? `<button class="knopf" data-action="teilen" data-wert="${esc(link)}">Link teilen</button>` : ''}
       <button class="knopf zweit" data-action="kopieren" data-wert="${esc(code)}">Code kopieren</button>
     </div>
-    <p class="klein-text">Auf dem iPhone: Link in Safari öffnen, „Zum Home-Bildschirm“ wählen, dann die App vom Home-Bildschirm starten und dort „Ich habe einen Verbindungscode“ antippen. Der Code liegt dann schon in der Zwischenablage, wenn du ihn vorher kopierst.</p>`;
+    <p class="klein-text">So klappt es auf jedem Handy: ${esc(name)} öffnet die Webseite, legt sie auf den Home-Bildschirm (iPhone: Teilen, „Zum Home-Bildschirm“) und startet die App von dort. Dann „Ich habe einen Verbindungscode“, „QR-Code scannen“ und die Kamera auf diesen Code halten.</p>`;
 }
 
 function einladungsCode(tokenPartner) {
@@ -1248,6 +1397,81 @@ function periodeNeuSheet() {
     <label class="feld"><span>Vorbei am (optional)</span><input type="date" id="pe-ende" max="${heute()}"></label>
     <p class="fehler" role="alert" id="pe-fehler"></p>
     <button class="knopf" data-action="periode-speichern">Speichern</button>`;
+}
+
+/* ---------- QR-Scanner ---------- */
+function skriptLaden(src) {
+  if (document.querySelector(`script[src="${src}"]`)) return Promise.resolve();
+  return new Promise((ok, nein) => {
+    const sc = document.createElement('script');
+    sc.src = src;
+    sc.onload = ok;
+    sc.onerror = () => nein(new Error('Laden fehlgeschlagen'));
+    document.head.appendChild(sc);
+  });
+}
+let scanStrom = null, scanLaeuft = false;
+async function scannerStarten() {
+  sheetAuf(`<h2>QR-Code scannen</h2>
+    <p class="klein-text">Halte die Kamera auf den QR-Code im anderen Handy.</p>
+    <div class="scanner"><video id="scan-video" playsinline muted></video><span class="scan-rahmen"></span></div>
+    <p class="fehler" role="alert" id="scan-fehler"></p>`, { art: 'scanner' });
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'KeineKamera' });
+    await skriptLaden('vendor/jsQR.min.js');
+    scanStrom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    const v = $('#scan-video');
+    if (!v) return scannerStoppen();
+    v.srcObject = scanStrom;
+    await v.play();
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    scanLaeuft = true;
+    const schritt = () => {
+      if (!scanLaeuft) return;
+      if (v.readyState >= 2 && v.videoWidth) {
+        const f = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+        c.width = Math.round(v.videoWidth * f);
+        c.height = Math.round(v.videoHeight * f);
+        ctx.drawImage(v, 0, 0, c.width, c.height);
+        const t = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' });
+        if (t && t.data) {
+          try {
+            codeLesen(t.data);
+            scannerStoppen();
+            scanErgebnis(t.data);
+            return;
+          } catch {
+            const fe = $('#scan-fehler');
+            if (fe) fe.textContent = 'Das ist kein Mausi-Code.';
+          }
+        }
+      }
+      requestAnimationFrame(schritt);
+    };
+    requestAnimationFrame(schritt);
+  } catch (e) {
+    scannerStoppen();
+    const fe = $('#scan-fehler');
+    if (fe) fe.textContent = e.name === 'NotAllowedError'
+      ? 'Die App darf die Kamera nicht benutzen. Erlaube es in den Einstellungen des Handys oder füge den Code ein.'
+      : 'Die Kamera ließ sich nicht starten. Füge den Code stattdessen ein.';
+  }
+}
+function scannerStoppen() {
+  scanLaeuft = false;
+  if (scanStrom) { scanStrom.getTracks().forEach((t) => t.stop()); scanStrom = null; }
+}
+function scanErgebnis(text) {
+  sheetZu();
+  if (UI.scanZiel === 'ob' && UI.ob) {
+    UI.ob.code = text;
+    UI.ob.schritt = 'code';
+    render();
+    AKTION['ob-code']();
+  } else {
+    AKTION.verbinden(null, null, text);
+  }
 }
 
 /* ---------- Perioden-Logik ---------- */
@@ -1327,12 +1551,12 @@ const AKTION = {
   'ob-fertig'() { S.config.fertig = true; UI.ob = null; UI.tab = 'heute'; speichern(); render(); if (verbunden()) sync(); },
   async 'ob-code'() {
     const ob = UI.ob;
-    ob.code = $('#ob-code').value;
+    ob.code = $('#ob-code')?.value || ob.code;
     try {
       const c = codeLesen(ob.code);
       ob.fehler = '';
       ob.rolle = c.rolle;
-      S.config = { rolle: c.rolle, partnerName: c.partner || '', sync: { owner: c.o, repo: c.r, branch: c.b || 'daten', pfad: c.p || 'daten', token: c.t }, fertig: false };
+      S.config = { rolle: c.rolle, partnerName: c.partner || '', sync: { owner: c.o, repo: c.r, branch: c.b || 'main', pfad: c.p || 'daten', token: c.t }, fertig: false };
       S.eigen = neueDatei(c.rolle, c.name || '');
       S.meta = { dirty: false, eigenSha: null, eigenEtag: null, partnerEtag: null, letzterSync: 0, fehler: null, gesehen: {}, zuLoeschen: [] };
       speichern();
@@ -1355,20 +1579,20 @@ const AKTION = {
     }
   },
 
-  async verbinden() {
+  async verbinden(el, ev, gescannt) {
     const fehler = $('#vb-fehler');
-    const codeText = $('#vb-code')?.value.trim();
+    const codeText = gescannt || $('#vb-code')?.value.trim();
     let c;
     try {
       if (codeText) {
         const k = codeLesen(codeText);
         if (k.rolle !== rolle()) throw new Error(`Dieser Code ist für ${k.rolle === 'sie' ? 'sie' : 'ihn'} gedacht, nicht für dich.`);
-        c = { owner: k.o, repo: k.r, branch: k.b || 'daten', pfad: k.p || 'daten', token: k.t };
+        c = { owner: k.o, repo: k.r, branch: k.b || 'main', pfad: k.p || 'daten', token: k.t };
         if (!S.config.partnerName && k.partner) S.config.partnerName = k.partner;
       } else {
         c = {
           owner: $('#vb-owner').value.trim(), repo: $('#vb-repo').value.trim(), token: $('#vb-token').value.trim(),
-          branch: $('#vb-branch').value.trim() || 'daten', pfad: ($('#vb-pfad').value.trim() || 'daten').replace(/^\/+|\/+$/g, ''),
+          branch: $('#vb-branch').value.trim() || 'main', pfad: ($('#vb-pfad').value.trim() || 'daten').replace(/^\/+|\/+$/g, ''),
         };
         if (!c.owner || !c.repo || !c.token) throw new Error('Bitte Code einfügen oder Name, Repo und Token eintragen.');
       }
@@ -1511,6 +1735,15 @@ const AKTION = {
   },
   'monat-heute'() { UI.monat = heute().slice(0, 7); render(); },
   'essen-phase'(el) { UI.essenPhase = el.dataset.phase; render(); },
+  'phase-oeffnen'(el) {
+    if (el.dataset.ziel === 'essen') UI.essenPhase = el.dataset.phase;
+    else UI.tippsPhase = el.dataset.phase;
+    UI.tab = el.dataset.ziel;
+    render();
+    window.scrollTo({ top: 0 });
+  },
+  'wissen-prognose'() { UI.tab = 'wissen'; UI.wissenFilter = 'alle'; render(); const k = $('#karte-prognose'); if (k) k.scrollIntoView({ block: 'start' }); },
+  scannen(el) { UI.scanZiel = el.dataset.ziel; scannerStarten(); },
   'tipps-phase'(el) { UI.tippsPhase = el.dataset.phase; render(); },
   'wissen-filter'(el) { UI.wissenFilter = el.dataset.wert; render(); },
 
@@ -1587,6 +1820,7 @@ document.addEventListener('click', (e) => {
   fn(el, e);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetOffen()) sheetZu(); });
+document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('eisprung-zeichen')) UI.zeichenOffen = e.target.open; }, true);
 
 let tippTimer = null;
 document.addEventListener('input', (e) => {
@@ -1616,6 +1850,20 @@ function feldSpeichern(el) {
     const e = (S.eigen.eintraege[d] = S.eigen.eintraege[d] || {});
     if ((e.notiz || '') === el.value) return;
     e.notiz = el.value.slice(0, 2000);
+    e.geaendert = t;
+    geaendert();
+  } else if (f === 'temp') {
+    const d = el.dataset.datum;
+    const roh = el.value.trim().replace(',', '.');
+    const e = (S.eigen.eintraege[d] = S.eigen.eintraege[d] || {});
+    if (roh === '') { if (typeof e.temp !== 'number') return; delete e.temp; }
+    else {
+      const v = Math.round(parseFloat(roh) * 100) / 100;
+      if (!(v >= 35 && v <= 38.5)) { el.setCustomValidity('Zwischen 35 und 38,5 °C'); el.reportValidity(); return; }
+      el.setCustomValidity('');
+      if (e.temp === v) return;
+      e.temp = v;
+    }
     e.geaendert = t;
     geaendert();
   } else if (f === 'wunsch-text') {

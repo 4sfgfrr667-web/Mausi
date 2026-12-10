@@ -8,7 +8,9 @@ Die App läuft im Browser auf jedem Handy, lässt sich auf den Home-Bildschirm l
 
 **Für sie**
 - Zyklus als Perlenkette: jede Perle ein Tag, farbig nach Phase, heute hervorgehoben
-- Periode mit einem Tipp eintragen, Prognose für die nächste Periode und die fruchtbaren Tage
+- Alle Phasen (Periode, Follikelphase, Eisprung, Lutealphase, Vor der Periode) mit Datum für den aktuellen Zyklus
+- Periode mit einem Tipp eintragen, Vorhersage für die nächste Periode mit Spanne und für die fruchtbaren Tage
+- Optional Ovulationstest oder Temperatur eintragen, dann erkennt die App den echten Eisprung
 - Tägliches Befinden: Stimmung, Energie, Lust, Schmerzen, Blutung, Beschwerden, Notiz
 - Vorschau „So fühlst du dich wahrscheinlich“ und „Die nächsten Tage“. Sie passt sich nach ein paar Zyklen an ihre eigenen Einträge an.
 - Essen nach Zyklusphase mit Tageswerten der Deutschen Gesellschaft für Ernährung, Lebensmitteln und Gericht-Ideen
@@ -24,41 +26,61 @@ Die App läuft im Browser auf jedem Handy, lässt sich auf den Home-Bildschirm l
 
 ## Einrichten
 
-### 1. Die Webseite
+Es gibt zwei Repos:
 
-GitHub Pages veröffentlicht die App als Webseite. Bei einem privaten Repo geht das nur mit GitHub Pro. Die Webseite enthält nur den Code der App, keine Daten. Eure Daten liegen auf dem Branch `daten` in diesem privaten Repo und sind nur mit Token lesbar.
+| Repo | Sichtbarkeit | Inhalt |
+|---|---|---|
+| `Mausi` (dieses hier) | öffentlich | nur der Code der App, wird per GitHub Pages zur Webseite |
+| `mausi-daten` | **privat** | eure Daten: Zyklus, Einträge, Nachrichten, Fotos |
 
-- **Kostenlos:** Ein zweites, öffentliches Repo (z. B. `mausi-app`) nur für den Code anlegen, dort **Settings, Pages, Deploy from a branch, `main` / root**. `Mausi` bleibt privat und enthält nur eure Daten.
-- **Mit GitHub Pro:** In diesem Repo **Settings, Pages, Deploy from a branch, `main` / root**. Die Daten-Commits auf dem Branch `daten` lösen keinen neuen Build aus.
+Die App weigert sich, mit einem öffentlichen Repo zu verbinden. Eure Daten können also nicht versehentlich hier landen.
 
-Nach etwa einer Minute läuft die App unter `https://DEINNAME.github.io/REPONAME/`.
+### 1. Webseite einschalten
 
-### 2. Zwei Tokens erstellen (macht der Besitzer des Repos)
+In diesem Repo: **Settings, Pages, Source: Deploy from a branch, `main` / (root), Save**. Nach etwa einer Minute läuft die App unter https://4sfgfrr667-web.github.io/Mausi/
+
+### 2. Privates Daten-Repo anlegen
+
+https://github.com/new: Name `mausi-daten`, **Private**, Haken bei **Add a README file**, Create repository.
+
+### 3. Zwei Tokens erstellen
 
 Öffne https://github.com/settings/personal-access-tokens/new und erstelle **zwei** Tokens, einen für jedes Handy:
 
 - **Token name:** z. B. `Mausi Handy Lena` und `Mausi Handy Tom`
 - **Expiration:** z. B. 1 Jahr
-- **Repository access:** *Only select repositories*, dann `Mausi`
+- **Repository access:** *Only select repositories*, dann `mausi-daten`
 - **Permissions, Repository permissions, Contents:** *Read and write*
 
-Jeder Token kann nur dieses eine Repo lesen und schreiben. Wenn ein Handy verloren geht, löschst du nur dessen Token. Sie braucht kein eigenes GitHub-Konto.
+Jeder Token kann nur das Daten-Repo lesen und schreiben. Geht ein Handy verloren, löschst du nur dessen Token. Sie braucht kein eigenes GitHub-Konto.
 
-### 3. Die App einrichten
+### 4. Sein Handy
 
-1. Öffne die Webseite auf deinem Handy, wähle „Ich bin er“ (oder „Ich bin sie“) und gib eure Namen ein.
-2. Unter „Oder selbst eintragen“: GitHub-Name des Repo-Besitzers, Repo `Mausi` und deinen Token. Die App prüft, ob das Repo privat ist, und legt den Branch `daten` an.
-3. Einstellungen (Zahnrad oben rechts), dann „… einladen“. Den zweiten Token eintragen und „Code mit diesem Token erstellen“ antippen.
-4. Sie scannt den QR-Code mit der Handy-Kamera oder bekommt den Link. Dann trägt sie ihre letzte Periode ein und entscheidet, was du sehen darfst.
+1. Webseite öffnen und auf den Home-Bildschirm legen (iPhone: Safari, Teilen, „Zum Home-Bildschirm“; Android: Chrome, Menü, „App installieren“). **Ab jetzt die App immer vom Home-Bildschirm starten**, denn auf dem iPhone haben Safari und die Home-Bildschirm-App getrennte Speicher.
+2. „Ich bin er“, eure Namen.
+3. „Oder selbst eintragen“: GitHub-Name `4sfgfrr667-web`, Repo `mausi-daten`, Token 1. Verbinden.
 
-### 4. Aufs Handy legen
+### 5. Ihr Handy, mit dem Verbindungscode
 
-- **iPhone:** Seite in Safari öffnen, Teilen, „Zum Home-Bildschirm“. Wichtig: Danach die App vom Home-Bildschirm aus starten und dort verbinden. Safari und die Home-Bildschirm-App haben getrennte Speicher. Den Verbindungscode vorher mit „Code kopieren“ in die Zwischenablage legen und dann unter „Ich habe einen Verbindungscode“ einfügen.
-- **Android:** Seite in Chrome öffnen, Menü, „App installieren“.
+1. Auf seinem Handy: Zahnrad oben rechts, „… einladen“, Token 2 eintragen, „Code mit diesem Token erstellen“. Ein QR-Code erscheint.
+2. Auf ihrem Handy: Webseite öffnen, auf den Home-Bildschirm legen, App von dort starten.
+3. „Ich habe einen Verbindungscode“, „QR-Code scannen“, Kamera auf den QR-Code auf seinem Handy halten. Die App verbindet sich von selbst.
+4. Sie trägt ihre letzte Periode ein und entscheidet, was er sehen darf.
+
+Der Code enthält den Token. Zeig ihn deshalb nur direkt von Handy zu Handy und schick ihn nicht herum.
+
+## Wie die Vorhersage funktioniert
+
+- **Zykluslänge:** gewichteter Durchschnitt der letzten bis zu 12 Zyklen. Der jüngste Zyklus zählt am meisten, jeder ältere etwa ein Drittel weniger. Ändert sich ihr Zyklus, folgt die Vorhersage nach zwei, drei Zyklen.
+- **Ausreißer:** Ein einzelner Zyklus, der stark aus der Reihe fällt (mehr als 6 Tage oder dreimal die übliche Abweichung vom Median, z. B. nach Krankheit), wird nicht mitgerechnet.
+- **Spanne:** Aus der Schwankung ihrer Zyklen ergibt sich, in welchem Zeitraum die Periode wahrscheinlich kommt („27. Dez. (25.–29. Dez.)“). Am Anfang ist die Spanne breit, mit jedem Zyklus wird sie schmaler.
+- **Eisprung:** Die Zeit nach dem Eisprung ist viel stabiler als die davor (im Schnitt 12,4 Tage, Bull u. a. 2019). Deshalb rechnet die App vom erwarteten Periodenbeginn zurück (Standard 13 Tage).
+- **Noch genauer:** Trägt sie unter „Eisprung bestimmen“ Ovulationstests (LH) oder die Temperatur direkt nach dem Aufwachen ein, erkennt die App den echten Eisprung. Positiver LH-Test bedeutet Eisprung meist am Folgetag. Bei der Temperatur gilt die 3-über-6-Regel: drei Messungen über dem Höchstwert der sechs davor, die dritte mindestens 0,2 °C höher. Danach rechnet die App die nächste Periode vom Eisprung aus und lernt ihre persönliche Lutealphase.
+- **Stimmung, Energie und Lust:** typischer Verlauf aus Studien, gemischt mit ihren eigenen Einträgen am gleichen Zyklustag. Je mehr sie einträgt, desto mehr zählt ihr eigenes Muster.
 
 ## Wie die Daten gespeichert werden
 
-Alles liegt auf dem Branch `daten`, getrennt vom Code:
+Alles liegt im privaten Repo `mausi-daten`:
 
 | Datei | Wer schreibt | Inhalt |
 |---|---|---|
@@ -75,8 +97,7 @@ Der Token liegt nur auf dem jeweiligen Handy. Unter Einstellungen, „Alles auf 
 ## Woher die Inhalte kommen
 
 - **Nährstoffe:** DGE/ÖGE-Referenzwerte für die Nährstoffzufuhr (2024), Frauen 25 bis unter 51 Jahre mit Menstruation
-- **Tipps und Prognosen:** 29 Studien und Übersichtsarbeiten, alle mit DOI in `inhalt.js`. Jede DOI wurde geprüft, keine Studie ist zurückgezogen. Die Kennzeichnung „Gut belegt“, „Einige Studien“ oder „Erste Hinweise“ zeigt, wie sicher ein Ergebnis ist.
-- **Prognose:** typischer Verlauf aus der Forschung, gemischt mit ihren eigenen Einträgen. Der Eisprung wird aus dem Kalender geschätzt (13 Tage vor der nächsten Periode).
+- **Tipps:** 29 Studien und Übersichtsarbeiten, alle mit DOI in `inhalt.js`. Jede DOI wurde geprüft, keine Studie ist zurückgezogen. Die Kennzeichnung „Gut belegt“, „Einige Studien“ oder „Erste Hinweise“ zeigt, wie sicher ein Ergebnis ist.
 
 ## Grenzen
 
@@ -86,4 +107,4 @@ Der Token liegt nur auf dem jeweiligen Handy. Unter Einstellungen, „Alles auf 
 
 ## Weiterentwickeln
 
-Kein Build-Schritt. `index.html`, `style.css`, `app.js` (Logik und Ansichten), `inhalt.js` (alle Texte, Studien, Nährstoffe), `sw.js` (offline). Schrift: Fraunces (SIL Open Font License, `fonts/OFL.txt`). QR-Codes: qrcode-generator von Kazuhiko Arase (MIT).
+Kein Build-Schritt. `index.html`, `style.css`, `app.js` (Logik und Ansichten), `inhalt.js` (alle Texte, Studien, Nährstoffe), `sw.js` (offline). Schrift: Fraunces (SIL Open Font License, `fonts/OFL.txt`). QR-Codes erzeugen: qrcode-generator von Kazuhiko Arase (MIT). QR-Codes lesen: jsQR von Cosmo Wolfe (Apache 2.0, `vendor/jsQR-LICENSE.txt`).

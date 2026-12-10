@@ -267,6 +267,11 @@ INHALT.phasenReihenfolge = ['periode', 'follikel', 'eisprung', 'luteal', 'vorher
 /* Wissen: Karten mit Studien */
 INHALT.wissen = [
   {
+    id: 'prognose', titel: 'So rechnet die App', staerke: 'gut', phasen: [], studien: ['bull2019'],
+    text: 'Die App bildet den Durchschnitt der letzten Zyklen. Neuere zählen mehr, und ein einzelner Ausreißer, etwa nach Krankheit oder einer Reise, wird nicht mitgerechnet. Wenn sich der Zyklus verändert, folgt die Vorhersage deshalb nach zwei, drei Zyklen. Die Spanne zeigt, wie stark die Zyklen schwanken. Den Eisprung setzt die App vor die nächste Periode, weil die Zeit nach dem Eisprung (im Schnitt 12,4 Tage) viel stabiler ist als die davor. Werden Ovulationstests oder die Morgentemperatur eingetragen, erkennt die App den echten Eisprung, lernt die persönliche Lutealphase und rechnet die nächste Periode von dort aus.',
+    fazit: 'Der Kalender allein liefert eine Schätzung. Mit Ovulationstest oder Temperatur wird sie deutlich genauer.',
+  },
+  {
     id: 'zyklus', titel: 'Kein Zyklus ist wie im Lehrbuch', staerke: 'gut', phasen: [], studien: ['bull2019'],
     text: 'Eine Auswertung von über 600.000 Zyklen ergab im Schnitt 29,3 Tage. Nur etwa 13 % dauerten genau 28 Tage. Vor allem die Zeit bis zum Eisprung schwankt (im Schnitt 16,9 Tage), die Zeit danach ist stabiler (im Schnitt 12,4 Tage).',
     fazit: 'Die Prognose ist eine Schätzung. Mit jeder eingetragenen Periode wird sie genauer.',
