@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1513,7 +1513,11 @@ function vorratEinstellungen() {
   const vk = vorratKonfig();
   const st = S.config.sync || {};
   const kopf = `<p class="klein-text">Dann kommen Rezepte und Lebensmittel aus Mausi mit einem Tipp auf eure Einkaufsliste. Mausi schreibt dort nur Einkaufsliste und Rezepte hinein, nichts über den Zyklus.</p>`;
-  const haushaltKnoepfe = (liste, quelle) => `<div class="vr-liste">${liste.map((h) => `<button class="knopf zweit" data-action="vr-waehlen" data-quelle="${quelle}" data-id="${esc(h.id)}" data-name="${esc(h.name)}">${esc(h.name)}</button>`).join('')}</div>`;
+  /* Gleiche Namen (jedes neue Gerät legt „Zuhause“ an) mit der Kennung unterscheiden */
+  const haushaltKnoepfe = (liste, quelle) => `<div class="vr-liste">${liste.map((h) => {
+    const doppelt = liste.filter((x) => x.name === h.name).length > 1;
+    return `<button class="knopf zweit" data-action="vr-waehlen" data-quelle="${quelle}" data-id="${esc(h.id)}" data-name="${esc(h.name)}">${esc(h.name)}${doppelt ? ` <small>(${esc(h.id)})</small>` : ''}</button>`;
+  }).join('')}</div>`;
   const auto = vk && vk.haushalte.length
     ? `<p>Der Vorratsplaner ist auf diesem Gerät eingerichtet. Welcher Haushalt?</p>${haushaltKnoepfe(vk.haushalte, 'vorrat')}`
     : '';
