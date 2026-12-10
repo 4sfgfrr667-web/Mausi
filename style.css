@@ -526,3 +526,13 @@ details.manuell summary { cursor: pointer; color: var(--ink-2); padding: 6px 0; 
 .lm-zeile { margin: 6px 0; }
 .lm-zeile > span { display: block; font-size: 13px; color: var(--ink-2); }
 .lm-zeile .chips { margin: 4px 0 8px; }
+
+/* Ihr Muster */
+.muster-liste { list-style: none; padding: 0; margin: 10px 0 4px; }
+.muster-liste li { display: grid; grid-template-columns: 14px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.muster-liste li:first-child { border-top: 0; }
+.muster-liste h3 { font-size: 16px; margin: 0 0 2px; }
+.muster-liste p { margin: 2px 0; }
+.muster-punkt { width: 12px; height: 12px; border-radius: 50%; margin-top: 5px; }
+.muster-kurz { background: var(--surface); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.muster-kurz .link { padding: 0; margin-left: 4px; }

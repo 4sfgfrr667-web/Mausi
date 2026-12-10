@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.4.4';
+const VERSION = '1.5.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -330,8 +330,9 @@ function typisch(z) {
 
 const schluessel = (z) => (z.tag <= z.O ? 'v' + z.tag : 'h' + (z.laenge - z.tag + 1));
 
-/* Eigenes Muster aus ihren Einträgen */
-function persoenlich(sie, m) {
+/* Eigenes Muster aus ihren Einträgen (felder: was einfließen darf, bei ihm nach Freigabe) */
+const MUSTER_FELDER = ['energie', 'stimmung', 'lust', 'schmerz'];
+function persoenlich(sie, m, felder = MUSTER_FELDER) {
   const map = {};
   let anzahl = 0;
   if (!sie || !m) return { map, anzahl };
@@ -341,27 +342,46 @@ function persoenlich(sie, m) {
     if (!z || z.art !== 'echt') continue;
     const k = schluessel(z);
     if (k[0] === 'h' && !z.komplett) continue;
-    const ziel = (map[k] = map[k] || { n: {}, summe: {} });
+    const ziel = (map[k] = map[k] || { n: {}, summe: {}, zyklen: {} });
     let genutzt = false;
-    for (const f of ['energie', 'stimmung', 'lust', 'schmerz']) {
-      if (typeof e[f] === 'number') { ziel.n[f] = (ziel.n[f] || 0) + 1; ziel.summe[f] = (ziel.summe[f] || 0) + e[f]; genutzt = true; }
+    for (const f of felder) {
+      if (typeof e[f] === 'number' && Number.isFinite(e[f])) {
+        ziel.n[f] = (ziel.n[f] || 0) + 1; ziel.summe[f] = (ziel.summe[f] || 0) + e[f];
+        (ziel.zyklen[f] = ziel.zyklen[f] || new Set()).add(z.start);
+        genutzt = true;
+      }
     }
     if (genutzt) anzahl++;
   }
   return { map, anzahl };
 }
 
+/* Ihre Werte um diesen Zyklustag: gleicher Tag voll, Tag davor/danach halb gewichtet */
+function persUm(pers, z, f) {
+  const k = schluessel(z);
+  const n = parseInt(k.slice(1), 10);
+  let gewicht = 0, summe = 0, anzahl = 0;
+  const zyklen = new Set();
+  for (const [kk, g] of [[k, 1], [k[0] + (n - 1), 0.5], [k[0] + (n + 1), 0.5]]) {
+    const p = pers?.map[kk];
+    if (!p || !p.n[f]) continue;
+    gewicht += g * p.n[f]; summe += g * p.summe[f]; anzahl += p.n[f];
+    (p.zyklen?.[f] || []).forEach((x) => zyklen.add(x));
+  }
+  return { gewicht, summe, anzahl, zyklen: zyklen.size, mittel: gewicht ? summe / gewicht : null };
+}
 function prognose(m, pers, datum) {
   const z = zyklusAm(m, datum);
   if (!z) return null;
   const t = typisch(z);
-  const p = pers?.map[schluessel(z)];
   const w = {};
-  for (const f of ['energie', 'stimmung', 'lust', 'schmerz']) {
-    const n = p?.n[f] || 0;
-    w[f] = n ? (t[f] * 2 + p.summe[f]) / (2 + n) : t[f];
+  let eigen = 0;
+  for (const f of MUSTER_FELDER) {
+    const u = z.verspaetet ? { gewicht: 0 } : persUm(pers, z, f);
+    w[f] = u.gewicht ? (t[f] * 2 + u.summe) / (2 + u.gewicht) : t[f];
+    eigen = Math.max(eigen, u.gewicht);
   }
-  return { ...z, ...w, datum };
+  return { ...z, ...w, datum, eigen };
 }
 
 function wort(v) {
@@ -586,8 +606,12 @@ function modellCache() {
 let _pc = null, _pcKey = '';
 function persCache() {
   const sie = sieDaten();
+  const m = modellCache();
   const key = _mcKey;
-  if (key !== _pcKey) { _pc = persoenlich(sie, modellCache()); _pcKey = key; }
+  const f = rolle() === 'er' ? sie?.freigabe || {} : null;
+  const felder = f ? MUSTER_FELDER.filter((x) => (x === 'lust' ? f.lust : x === 'schmerz' ? f.symptome : f.stimmung)) : MUSTER_FELDER;
+  const k2 = key + felder.join();
+  if (k2 !== _pcKey) { _pc = persoenlich(sie, m, felder); _pcKey = k2; }
   return _pc;
 }
 
@@ -816,7 +840,8 @@ function heuteSie() {
     <h2>So fühlst du dich wahrscheinlich</h2>
     ${skala('Energie', p.energie)}${skala('Stimmung', p.stimmung)}${skala('Lust', p.lust)}
     <p>${esc(ph.gefuehlSie)}</p>
-    <p class="klein-text">${pers.anzahl >= 10 ? `Berechnet aus dem typischen Verlauf und ${pers.anzahl} deiner Einträge.` : 'Typischer Verlauf. Je mehr du einträgst, desto mehr passt sich die Vorschau an dich an.'}</p>
+    ${z.verspaetet ? '' : musterKurz(S.eigen, m, z.phase, false)}
+    <p class="klein-text">${p.eigen ? 'Berechnet aus dem typischen Verlauf und deinen Einträgen von früheren Zyklen um diesen Zyklustag.' : 'Typischer Verlauf. Je mehr du einträgst, desto mehr passt sich die Vorschau an dich an.'}</p>
   </section>`;
 
   const a = ausblick(m, pers, 7);
@@ -886,6 +911,140 @@ function erwarteteBeschwerden(sie, m, tage = 2) {
   }
   return out;
 }
+/* Wie es ihr in den Phasen bisher meistens ging (nur vergangene und heutige Einträge) */
+function musterNachPhase(sie, m) {
+  const out = { phasen: {}, zyklen: new Set(), eintraege: 0 };
+  if (!sie || !m) return out;
+  const h = heute();
+  for (const [d, e] of Object.entries(sie.eintraege || {})) {
+    if (!e || e.geloescht || d > h) continue;
+    const z = zyklusAm(m, d);
+    if (!z || z.art !== 'echt' || z.phase === 'spaet' || !INHALT.phasen[z.phase]) continue;
+    const sym = nurTexte(e.symptome);
+    const werte = MUSTER_FELDER.filter((f) => typeof e[f] === 'number' && Number.isFinite(e[f]));
+    if (!werte.length && !sym.length) continue;
+    out.eintraege++;
+    out.zyklen.add(z.start);
+    const ph = (out.phasen[z.phase] = out.phasen[z.phase] || { n: 0, zyklen: new Set(), summe: {}, anzahl: {}, typ: {}, sym: {} });
+    ph.n++;
+    ph.zyklen.add(z.start);
+    const t = typisch(z);
+    for (const f of werte) {
+      ph.summe[f] = (ph.summe[f] || 0) + e[f];
+      ph.anzahl[f] = (ph.anzahl[f] || 0) + 1;
+      ph.typ[f] = (ph.typ[f] || 0) + t[f];
+    }
+    const k = schluessel(z);
+    for (const x of sym) {
+      const ziel = (ph.sym[x] = ph.sym[x] || { zyklen: new Set(), tage: [] });
+      ziel.zyklen.add(z.start);
+      if (k[0] === 'v' || z.komplett) ziel.tage.push(k);
+    }
+  }
+  return out;
+}
+const schmerzWort = (v) => (v < 0.5 ? 'kaum' : v < 1.2 ? 'leicht' : v < 2 ? 'mittel' : 'stark');
+/* Wann kommt eine Beschwerde meistens? Nur wenn die Tage nah beieinander liegen. */
+function wannMeist(tage, phase) {
+  if (tage.length < 2) return '';
+  const art = tage.filter((k) => k[0] === 'h').length * 2 >= tage.length ? 'h' : 'v';
+  const zahlen = tage.filter((k) => k[0] === art).map((k) => parseInt(k.slice(1), 10)).sort((a, b) => a - b);
+  if (zahlen.length < 2 || zahlen[zahlen.length - 1] - zahlen[0] > 4) return '';
+  const md = zahlen[Math.floor((zahlen.length - 1) / 2)];
+  if (art === 'h') return md === 1 ? 'meist am Tag vor der Periode' : `meist ${md} Tage vor der Periode`;
+  return phase === 'periode' ? `meist am ${md}. Tag der Periode` : `meist um Zyklustag ${md}`;
+}
+/* Eine Phase in Worten. f = Freigabe (bei ihm), null = alles (bei ihr) */
+function musterPhase(ph, phase, f) {
+  if (!ph || ph.n < 3 || ph.zyklen.size < 2) return null;
+  const darf = (x) => !f || (x === 'lust' ? f.lust : x === 'schmerz' ? f.symptome : f.stimmung);
+  const werte = [], vergleich = [];
+  const MEHR = { energie: ['mehr Energie', 'weniger Energie'], stimmung: ['bessere Stimmung', 'gedrücktere Stimmung'], lust: ['mehr Lust', 'weniger Lust'], schmerz: ['stärkere Schmerzen', 'schwächere Schmerzen'] };
+  for (const [x, label] of [['energie', 'Energie'], ['stimmung', 'Stimmung'], ['lust', 'Lust'], ['schmerz', 'Schmerzen']]) {
+    if (!darf(x) || (ph.anzahl[x] || 0) < 2) continue;
+    const v = ph.summe[x] / ph.anzahl[x];
+    const typ = ph.typ[x] / ph.anzahl[x];
+    const grenze = x === 'schmerz' ? 0.5 : 0.6;
+    if (ph.anzahl[x] >= 3 && v - typ >= grenze) vergleich.push(MEHR[x][0]);
+    if (ph.anzahl[x] >= 3 && typ - v >= grenze) vergleich.push(MEHR[x][1]);
+    werte.push(`${label} ${x === 'schmerz' ? schmerzWort(v) : wort(v)}`);
+  }
+  const oft = !f || f.symptome
+    ? Object.entries(ph.sym).filter(([, v]) => v.zyklen.size >= 2).sort((a, b) => b[1].zyklen.size - a[1].zyklen.size).slice(0, 4)
+        .map(([x, v]) => { const w = wannMeist(v.tage, phase); return `${x} (in ${v.zyklen.size} von ${ph.zyklen.size} Zyklen${w ? ', ' + w : ''})`; })
+    : [];
+  if (!werte.length && !oft.length) return null;
+  return { werte, vergleich, oft, n: ph.n, zyklen: ph.zyklen.size };
+}
+const PHASEN_REIHE = ['periode', 'follikel', 'eisprung', 'luteal', 'vorher'];
+function musterBlock(sie, m, fuerIhn) {
+  const f = fuerIhn ? sie?.freigabe || {} : null;
+  if (f && f.zyklus === false) return '';
+  if (f && !f.stimmung && !f.lust && !f.symptome) return '';
+  const mu = musterNachPhase(sie, m);
+  const name = ihrName();
+  const zeilen = PHASEN_REIHE.map((k) => ({ k, t: musterPhase(mu.phasen[k], k, f) })).filter((x) => x.t);
+  const titel = fuerIhn ? `So geht es ${esc(name)} meistens` : 'So geht es dir meistens';
+  if (!zeilen.length) {
+    if (fuerIhn) return '';
+    const zz = mu.zyklen.size;
+    return `<section class="block" id="muster"><h2>${titel}</h2>
+      <p>Hier steht bald, wie es dir in jeder Phase normalerweise geht, also wann du viel Energie hast, wann die Stimmung kippt und welche Beschwerden immer wieder kommen.</p>
+      <p class="klein-text">Dafür braucht die App Einträge aus mindestens zwei Zyklen. Bisher: ${mu.eintraege === 1 ? 'ein Eintrag' : mu.eintraege + ' Einträge'} in ${zz === 1 ? 'einem Zyklus' : zz + ' Zyklen'}.</p>
+    </section>`;
+  }
+  const fehlen = PHASEN_REIHE.filter((k) => !zeilen.some((x) => x.k === k)).map((k) => INHALT.phasen[k].name);
+  return `<section class="block" id="muster"><h2>${titel}</h2>
+    <p class="leise">${fuerIhn ? `Aus ihren Einträgen der letzten Zyklen, nur was sie freigegeben hat.` : 'Aus deinen Einträgen der letzten Zyklen. Daraus kommen auch die Vorschau und die Vorwarnungen.'}</p>
+    <ul class="muster-liste">${zeilen.map(({ k, t }) => `<li>
+      <span class="muster-punkt" style="background:${farbe(k)}"></span>
+      <div><h3>${esc(INHALT.phasen[k].name)}</h3>
+        ${t.werte.length ? `<p>${esc(t.werte.join(', '))}</p>` : ''}
+        ${t.vergleich.length ? `<p>Im Vergleich zu den meisten Frauen: ${esc(t.vergleich.join(', '))}.</p>` : ''}
+        ${t.oft.length ? `<p>Oft: ${esc(t.oft.join(', '))}</p>` : ''}
+        <p class="klein-text">${t.n} Einträge aus ${t.zyklen} Zyklen</p></div>
+    </li>`).join('')}</ul>
+    ${fehlen.length ? `<p class="klein-text">Für ${esc(fehlen.join(', '))} fehlen noch Einträge.</p>` : ''}
+  </section>`;
+}
+/* Kurzform für „So fühlst du dich wahrscheinlich“ */
+function musterKurz(sie, m, phase, fuerIhn) {
+  const f = fuerIhn ? sie?.freigabe || {} : null;
+  if (f && f.zyklus === false) return '';
+  const t = musterPhase(musterNachPhase(sie, m).phasen[phase], phase, f);
+  if (!t) return '';
+  const teile = [...t.werte];
+  if (t.oft.length) teile.push('oft ' + t.oft.map((x) => x.replace(/ \(.*$/, '')).join(', '));
+  return `<p class="muster-kurz"><strong>${fuerIhn ? 'Bei ihr' : 'Bei dir'} in dieser Phase bisher meistens:</strong> ${esc(teile.join(', '))}. <button class="link" data-action="muster-zeigen">Ganzes Muster</button></p>`;
+}
+/* Tiefs, die in mindestens zwei früheren Zyklen um denselben Zyklustag kamen */
+function erwarteteTiefs(m, pers, tage = 2) {
+  const out = [];
+  if (!m || !pers) return out;
+  for (let i = 1; i <= tage; i++) {
+    const z = zyklusAm(m, plus(heute(), i));
+    if (!z || z.verspaetet) continue;
+    for (const [f, tief] of [['energie', (v) => v <= 2.2], ['stimmung', (v) => v <= 2.2], ['schmerz', (v) => v >= 1.6]]) {
+      if (out.some((o) => o.feld === f)) continue;
+      const u = persUm(pers, z, f);
+      if (u.anzahl >= 2 && u.zyklen >= 2 && tief(u.mittel)) out.push({ feld: f, in: i, zyklen: u.zyklen });
+    }
+  }
+  return out;
+}
+const TIEF_SIE = {
+  energie: ['eher wenig Energie', (n) => `So war es bei dir in ${n} Zyklen um diesen Zyklustag. Plan nichts Anstrengendes ein und geh früh schlafen.`],
+  stimmung: ['vielleicht ein schwerer Tag', (n) => `Deine Stimmung war um diesen Zyklustag bisher oft gedrückt (in ${n} Zyklen). Das sind die Hormone, nicht du. Plan etwas ein, das dir guttut.`],
+  schmerz: ['vielleicht Schmerzen', (n) => `Um diesen Zyklustag hattest du bisher oft Schmerzen (in ${n} Zyklen). Leg Wärmflasche und dein Schmerzmittel bereit.`],
+};
+const TIEF_ER = {
+  energie: ['hat sie meist wenig Energie', (n, name) => `So war es bei ${name} in ${n} Zyklen um diesen Zyklustag. Nimm ihr etwas ab und plan nichts Großes.`],
+  stimmung: ['ist es oft ein schwerer Tag für sie', (n, name) => `Die Stimmung von ${name} war um diesen Zyklustag bisher oft gedrückt (in ${n} Zyklen). Sei geduldig und frag, was ihr guttut.`],
+  schmerz: ['hat sie oft Schmerzen', (n, name) => `So war es bei ${name} in ${n} Zyklen um diesen Zyklustag. Wärmflasche bereitlegen, Tee kochen, ihr Ruhe lassen.`],
+};
+/* Ist dasselbe Tief schon als Beschwerde angekündigt, nicht doppelt warnen */
+const TIEF_SYMPTOM = { energie: ['Müde', 'Schlecht geschlafen'], stimmung: ['Traurig'], schmerz: ['Krämpfe', 'Kopfschmerzen', 'Rückenschmerzen'] };
+
 function tippsFuerSie(sie, m) {
   const out = [];
   const name = partnerName();
@@ -900,9 +1059,15 @@ function tippsFuerSie(sie, m) {
     if (e.blutung === 3) out.push(mit(INHALT.hilfeSie.starkeBlutung, { dringend: true }));
     if (e.lh === 1) out.push(mit(INHALT.hilfeSie.lhPositiv));
   }
-  for (const v of erwarteteBeschwerden(sie, m)) {
+  const beschwerden = erwarteteBeschwerden(sie, m);
+  for (const v of beschwerden) {
     const prep = (INHALT.vorbereitungSie[v.symptom] || 'Plane den Tag etwas ruhiger.').replace('{partner}', name);
     out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Das kam in ${v.zyklen} deiner letzten Zyklen um diesen Zyklustag. ${prep}`, vorwarnung: true });
+  }
+  for (const v of erwarteteTiefs(m, persCache())) {
+    if (beschwerden.some((b) => TIEF_SYMPTOM[v.feld].includes(b.symptom))) continue;
+    const [titel, text] = TIEF_SIE[v.feld];
+    out.push({ titel: `${gross(relativ(v.in))} ${titel}`, text: text(v.zyklen), vorwarnung: true });
   }
   return out;
 }
@@ -1037,6 +1202,7 @@ function heuteEr() {
     ${skala('Energie', p.energie)}${skala('Stimmung', p.stimmung)}${f.lust ? skala('Lust', p.lust) : ''}
     <p>${esc(ph.gefuehlEr.replace('{name}', name))}</p>
     ${f.lust ? `<p class="leise">${esc(ph.lustEr)}</p>` : ''}
+    ${z.verspaetet ? '' : musterKurz(sie, m, z.phase, true)}
   </section>`;
 
   const tipps = tippsFuerHeute(sie, z, e, w);
@@ -1093,11 +1259,18 @@ function tippsFuerHeute(sie, z, e, w) {
   }
   if (e && f.symptome && e.blutung === 3) out.push({ ...INHALT.reaktionen.starkeBlutung, dringend: true });
   if (e && f.zyklus !== false && e.lh === 1) out.push({ titel: 'Ihr Ovulationstest war positiv', text: 'Ihr Eisprung kommt wahrscheinlich in den nächsten ein bis zwei Tagen. Das sind die fruchtbarsten Tage, wichtig fürs Verhüten genauso wie für einen Kinderwunsch.', studien: ['wilcox1995'] });
-  if (f.symptome && f.zyklus !== false) {
-    for (const v of erwarteteBeschwerden(sie, modellCache())) {
-      if (!hat(INHALT.reaktionen, v.symptom)) continue;
-      const r = INHALT.reaktionen[v.symptom];
-      out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Das kam bei ${ihrName()} in ${v.zyklen} der letzten Zyklen um diesen Zyklustag. ${r.text}`, studien: r.studien, vorwarnung: true });
+  const beschwerden = f.symptome && f.zyklus !== false ? erwarteteBeschwerden(sie, modellCache()) : [];
+  for (const v of beschwerden) {
+    if (!hat(INHALT.reaktionen, v.symptom)) continue;
+    const r = INHALT.reaktionen[v.symptom];
+    out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Das kam bei ${ihrName()} in ${v.zyklen} der letzten Zyklen um diesen Zyklustag. ${r.text}`, studien: r.studien, vorwarnung: true });
+  }
+  if (f.zyklus !== false) {
+    // persCache enthält bei ihm nur freigegebene Werte
+    for (const v of erwarteteTiefs(modellCache(), persCache())) {
+      if (beschwerden.some((b) => TIEF_SYMPTOM[v.feld].includes(b.symptom))) continue;
+      const [titel, text] = TIEF_ER[v.feld];
+      out.push({ titel: `${gross(relativ(v.in))} ${titel}`, text: text(v.zyklen, ihrName()), vorwarnung: true });
     }
   }
   if (e && f.stimmung) {
@@ -1184,6 +1357,7 @@ function kalender() {
       <p class="klein-text">${m.n >= 1 ? `Berechnet aus ${m.n === 1 ? 'einem vollständigen Zyklus' : m.n + ' vollständigen Zyklen'}${m.n >= 2 ? ` (${m.min} bis ${m.max} Tage)` : ''}, neuere zählen mehr.` : 'Noch geschätzt aus dem Startwert. Mit jeder eingetragenen Periode fließen echte Werte ein, ab drei vollständigen Zyklen zählen nur noch diese.'}${m.ausreisser ? ` ${m.ausreisser === 1 ? 'Ein ungewöhnlicher Zyklus wurde' : m.ausreisser + ' ungewöhnliche Zyklen wurden'} nicht mitgerechnet.` : ''} ${m.lutN ? `Die Lutealphase stammt aus ${m.lutN} erkannten Eisprüngen.` : 'Die Lutealphase ist ein Durchschnittswert, bis Eisprünge erkannt wurden.'}</p>
       <button class="link" data-action="wissen-prognose">So rechnet die App</button>
     </section>`;
+    html += musterBlock(sie, m, erIstEr);
   }
   if (!erIstEr) {
     const per = (S.eigen.perioden || []).filter((p) => !p.geloescht).sort((a, b) => (a.start < b.start ? 1 : -1));
@@ -1765,6 +1939,11 @@ function vrFormular() {
 }
 
 const AKTION = {
+  'muster-zeigen'() {
+    UI.tab = 'kalender';
+    render(true);
+    setTimeout(() => $('#muster')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+  },
   rezept(el) {
     const name = el.dataset.name;
     const r = INHALT.rezepte[name];
