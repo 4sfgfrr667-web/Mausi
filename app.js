@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -30,6 +30,7 @@ function relativ(n) {
   return n > 0 ? `in ${n} Tagen` : `vor ${-n} Tagen`;
 }
 function uhrzeit(ts) {
+  if (!Number.isFinite(ts)) return '';
   const d = new Date(ts);
   const tag = iso(d);
   const h = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -133,7 +134,7 @@ function median(a) {
 function eisprungMarker(sie, start, ende) {
   const e = sie.eintraege || {};
   const tage = Object.keys(e).filter((d) => d >= start && (!ende || d < ende) && e[d] && !e[d].geloescht).sort();
-  for (const d of tage) if (e[d].lh === 1) return { tag: tageZwischen(start, d) + 2, art: 'lh' };
+  for (const d of tage) if (e[d].lh === 1 && tageZwischen(start, d) >= 5) return { tag: tageZwischen(start, d) + 2, art: 'lh' };
   const t = tage.filter((d) => typeof e[d].temp === 'number').map((d) => ({ d, v: e[d].temp }));
   for (let i = 6; i + 2 < t.length; i++) {
     const vorher = Math.max(...t.slice(i - 6, i).map((x) => x.v));
@@ -166,11 +167,17 @@ function modell(sie) {
   const juengste = zyklen.slice(-12);
   let liste = juengste.map((z, i) => ({ len: z.len, alter: juengste.length - 1 - i }));
   let ausreisser = 0;
+  if (liste.length >= 2) {
+    /* Ein Zyklus, der mehr als 1,6-mal so lang ist wie die anderen, ist meist eine vergessene Periode */
+    const vorher = liste.length;
+    liste = liste.filter((x, i) => x.len <= 1.6 * median(liste.filter((_, j) => j !== i).map((y) => y.len)));
+    ausreisser += vorher - liste.length;
+  }
   if (liste.length >= 4) {
     const med = median(liste.map((x) => x.len));
     const mad = median(liste.map((x) => Math.abs(x.len - med)));
     const gut = liste.filter((x) => Math.abs(x.len - med) <= Math.max(6, 3 * mad));
-    ausreisser = liste.length - gut.length;
+    ausreisser += liste.length - gut.length;
     liste = gut;
   }
   const startwert = sie.zyklus?.laenge || 28;
@@ -249,6 +256,11 @@ function zyklusAm(m, datum) {
   if (art === 'echt') {
     const p = m.per.filter((x) => x.start === start).pop();
     if (p && p.ende) { P = tageZwischen(p.start, p.ende) + 1; periodeEnde = p.ende; }
+    else if (p && letzter) {
+      /* Periode läuft noch und dauert länger als sonst: bis heute als Periode zählen (höchstens 10 Tage) */
+      const bisher = tageZwischen(start, h) + 1;
+      if (bisher > P && bisher <= 10) P = bisher;
+    }
   }
   const O = mk ? clamp(mk.tag, P + 1, Math.max(P + 1, laenge - 2)) : Math.max(P + 2, laenge - m.lut);
   const phase = phaseVon(tag, laenge, P, O);
@@ -416,12 +428,14 @@ function hinweise(m, pers, fuerIhn) {
     out.push(fuerIhn ? `Ihr Eisprung wurde über ${wie} erkannt. Die Vorhersage ist jetzt genauer.` : `Dein Eisprung wurde über ${wie} erkannt. Die Vorhersage ist jetzt genauer.`);
   }
   if (z0.verspaetet) {
-    out.push(fuerIhn ? `Die Periode ist ${z0.tag - z0.laenge} Tage später dran als berechnet.` : `Deine Periode ist ${z0.tag - z0.laenge} Tage später dran als berechnet.`);
+    const sp = z0.tag - z0.laenge;
+    const tage = sp === 1 ? 'einen Tag' : sp + ' Tage';
+    out.push(fuerIhn ? `Die Periode ist ${tage} später dran als berechnet.` : `Deine Periode ist ${tage} später dran als berechnet.`);
   }
   const np = naechstePeriode(m);
   if (np && np.in <= 7 && !z0.verspaetet) {
     const wt = WT_LANG[parse(np.datum).getDay()];
-    out.push(np.in <= 2 ? `Periode wahrscheinlich ${relativ(np.in)}.` : `Periode wahrscheinlich ${relativ(np.in)}, um ${wt}.`);
+    out.push(np.in <= 2 ? `Periode wahrscheinlich ${relativ(np.in)}.` : `Periode wahrscheinlich ${relativ(np.in)} (${wt}).`);
   }
   const nf = naechsteFruchtbar(m);
   if (nf && nf.in > 0 && nf.in <= 7) out.push(`Fruchtbare Tage beginnen ${relativ(nf.in)}.`);
@@ -554,14 +568,14 @@ function vorschauStreifen(a) {
 let _mc = null, _mcKey = '';
 function modellCache() {
   const sie = sieDaten();
-  const key = sie ? stabil(sie.perioden || []) + stabil(sie.zyklus || {}) + heute() : '';
+  const key = sie ? stabil(sie.perioden || []) + stabil(sie.zyklus || {}) + stabil(sie.eintraege || {}) + heute() : '';
   if (key !== _mcKey) { _mc = modell(sie); _mcKey = key; }
   return _mc;
 }
 let _pc = null, _pcKey = '';
 function persCache() {
   const sie = sieDaten();
-  const key = _mcKey + (sie ? stabil(sie.eintraege || {}) : '');
+  const key = _mcKey;
   if (key !== _pcKey) { _pc = persoenlich(sie, modellCache()); _pcKey = key; }
   return _pc;
 }
@@ -615,7 +629,14 @@ function render(erzwingen) {
   app.classList.remove('ohne-tabs');
   const views = { heute: rolle() === 'sie' ? heuteSie : heuteEr, kalender: kalender, essen: essen, tipps: tipps, wissen: wissen, post: post };
   const fn = views[UI.tab] || views.heute;
-  $('#inhalt').innerHTML = fn();
+  let html;
+  try {
+    html = fn();
+  } catch (e) {
+    console.error(e);
+    html = `<section class="leer"><h2>Hier ist etwas schiefgelaufen</h2><p>${esc(e.message)}</p><button class="knopf zweit" data-action="tab" data-tab="heute">Zurück zu Heute</button></section>`;
+  }
+  $('#inhalt').innerHTML = html;
   $('#tabs').innerHTML = tabs();
   kopfAktualisieren();
   fotosEinsetzen();
@@ -624,7 +645,7 @@ function render(erzwingen) {
     if (liste) liste.scrollIntoView({ block: 'end' });
     alsGelesenMarkieren();
   }
-  try { if ('setAppBadge' in navigator) { const n = ungeleseneAnzahl(); n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch {}
+  try { if ('setAppBadge' in navigator) { const n = ungeleseneAnzahl(); (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } } catch {}
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWartet) render(); }, 600));
 
@@ -845,7 +866,7 @@ function checkinBlock(datum, imSheet) {
     <div class="ci-zeile"><span class="ci-label">Schmerzen</span>${wahl('schmerz', [0, 1, 2, 3], ['keine', 'leicht', 'mittel', 'stark'])}</div>
     ${istPeriode ? `<div class="ci-zeile"><span class="ci-label">Blutung</span>${wahl('blutung', [1, 2, 3], ['leicht', 'mittel', 'stark'])}</div>` : ''}
     <div class="chips">${INHALT.symptome
-      .map((s) => `<button class="chip ${(e.symptome || []).includes(s) ? 'an' : ''}" aria-pressed="${(e.symptome || []).includes(s)}" data-action="symptom" data-datum="${datum}" data-wert="${esc(s)}">${esc(s)}</button>`)
+      .map((s) => `<button class="chip ${nurTexte(e.symptome).includes(s) ? 'an' : ''}" aria-pressed="${nurTexte(e.symptome).includes(s)}" data-action="symptom" data-datum="${datum}" data-wert="${esc(s)}">${esc(s)}</button>`)
       .join('')}</div>
     <details class="eisprung-zeichen" ${UI.zeichenOffen || typeof e.lh === 'number' || typeof e.temp === 'number' ? 'open' : ''}>
       <summary>Eisprung bestimmen (optional)</summary>
@@ -858,7 +879,8 @@ function checkinBlock(datum, imSheet) {
 }
 
 function wunschBlock() {
-  const w = S.eigen.wunsch && S.eigen.wunsch.datum === heute() ? S.eigen.wunsch : { liste: [], text: '' };
+  const w0 = S.eigen.wunsch && S.eigen.wunsch.datum === heute() ? S.eigen.wunsch : { liste: [], text: '' };
+  const w = { ...w0, liste: nurTexte(w0.liste) };
   return `<section class="block wunsch">
     <h2>Heute wünsche ich mir</h2>
     <p class="klein-text">Sieht ${esc(partnerName())} sofort in seiner App.</p>
@@ -883,11 +905,11 @@ function heuteEr() {
   const f = sie.freigabe || {};
   const h = heute();
   let html = postHinweis();
-  const w = sie.wunsch && sie.wunsch.datum === h && ((sie.wunsch.liste || []).length || sie.wunsch.text) ? sie.wunsch : null;
+  const w = sie.wunsch && sie.wunsch.datum === h && (nurTexte(sie.wunsch.liste).length || sie.wunsch.text) ? sie.wunsch : null;
   if (w) {
     html += `<section class="wunsch-er">
       <p class="we-titel">${esc(name)} wünscht sich heute</p>
-      ${(w.liste || []).length ? `<p class="we-liste">${w.liste.map(esc).join(', ')}</p>` : ''}
+      ${nurTexte(w.liste).length ? `<p class="we-liste">${nurTexte(w.liste).map(esc).join(', ')}</p>` : ''}
       ${w.text ? `<p class="we-text">„${esc(w.text)}“</p>` : ''}
     </section>`;
   }
@@ -911,17 +933,8 @@ function heuteEr() {
   ${phasenBlock(z, 'Ihre Phasen in diesem Zyklus')}`;
 
   const e = sie.eintraege?.[h];
-  let echt = '';
-  if (e && (f.stimmung || f.lust || f.symptome || f.notizen)) {
-    const teile = [];
-    if (f.stimmung && e.stimmung) teile.push(`Stimmung ${STIMMUNG[e.stimmung - 1]}`);
-    if (f.stimmung && e.energie) teile.push(`Energie ${e.energie} von 5`);
-    if (f.lust && e.lust) teile.push(`Lust ${e.lust} von 5`);
-    if (f.symptome && typeof e.schmerz === 'number') teile.push(`Schmerzen: ${['keine', 'leicht', 'mittel', 'stark'][e.schmerz]}`);
-    const sym = f.symptome && (e.symptome || []).length ? `<p class="chips statisch">${e.symptome.map((s) => `<span class="chip an">${esc(s)}</span>`).join('')}</p>` : '';
-    const notiz = f.notizen && e.notiz ? `<p class="we-text">„${esc(e.notiz)}“</p>` : '';
-    if (teile.length || sym || notiz) echt = `<div class="echt"><p class="echt-titel">Heute eingetragen</p><p>${teile.map(esc).join(' · ')}</p>${sym}${notiz}</div>`;
-  }
+  const eingetragen = e && !e.geloescht ? eintragFuerIhn(e, f) : '';
+  const echt = eingetragen ? `<div class="echt"><p class="echt-titel">Heute eingetragen</p>${eingetragen}</div>` : '';
   html += `<section class="block">
     <h2>So geht’s ${esc(name)} wahrscheinlich</h2>
     ${echt}
@@ -956,17 +969,35 @@ function heuteEr() {
   return html;
 }
 
+const hat = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const nurTexte = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === 'string') : []);
+/* Ihr Eintrag, so wie er ihn sehen darf */
+function eintragFuerIhn(e, f) {
+  const zahl = (v, max) => (Number.isInteger(v) && v >= 1 && v <= max ? v : null);
+  const teile = [];
+  if (f.stimmung && zahl(e.stimmung, 5)) teile.push(`Stimmung ${STIMMUNG[e.stimmung - 1]}`);
+  if (f.stimmung && zahl(e.energie, 5)) teile.push(`Energie ${e.energie} von 5`);
+  if (f.lust && zahl(e.lust, 5)) teile.push(`Lust ${e.lust} von 5`);
+  if (f.symptome && Number.isInteger(e.schmerz) && e.schmerz >= 0 && e.schmerz <= 3) teile.push(`Schmerzen: ${['keine', 'leicht', 'mittel', 'stark'][e.schmerz]}`);
+  const sym = f.symptome ? nurTexte(e.symptome) : [];
+  let html = teile.length ? `<p>${teile.map(esc).join(' · ')}</p>` : '';
+  if (sym.length) html += `<p class="chips statisch">${sym.map((s) => `<span class="chip an">${esc(s)}</span>`).join('')}</p>`;
+  if (f.notizen && e.notiz) html += `<p class="we-text">„${esc(e.notiz)}“</p>`;
+  return html;
+}
+
 function tippsFuerHeute(sie, z, e, w) {
   const f = sie.freigabe || {};
   const out = [];
-  if (w) for (const x of w.liste || []) if (INHALT.wunschTipps[x]) out.push({ titel: 'Ihr Wunsch: ' + x, text: INHALT.wunschTipps[x], dringend: true });
+  if (w) for (const x of nurTexte(w.liste)) if (hat(INHALT.wunschTipps, x)) out.push({ titel: 'Ihr Wunsch: ' + x, text: INHALT.wunschTipps[x], dringend: true });
+  const sym = nurTexte(e?.symptome);
   if (e && f.symptome) {
-    for (const s of e.symptome || []) if (INHALT.reaktionen[s]) out.push({ ...INHALT.reaktionen[s], dringend: true });
-    if (e.schmerz >= 2 && !(e.symptome || []).includes('Krämpfe')) out.push({ ...INHALT.reaktionen['Krämpfe'], titel: 'Sie hat Schmerzen', dringend: true });
+    for (const s of sym) if (hat(INHALT.reaktionen, s)) out.push({ ...INHALT.reaktionen[s], dringend: true });
+    if (e.schmerz >= 2 && !sym.includes('Krämpfe')) out.push({ ...INHALT.reaktionen['Krämpfe'], titel: 'Sie hat Schmerzen', dringend: true });
   }
   if (e && f.stimmung) {
-    if (e.energie && e.energie <= 2 && !(e.symptome || []).includes('Müde')) out.push({ ...INHALT.reaktionen['Müde'], titel: 'Wenig Energie heute' });
-    if (e.stimmung && e.stimmung <= 2 && !(e.symptome || []).includes('Traurig')) out.push({ titel: 'Nicht ihr bester Tag', text: 'Frag: „Willst du reden oder lieber abgelenkt werden?“ Und dann mach genau das.' });
+    if (e.energie && e.energie <= 2 && !sym.includes('Müde')) out.push({ ...INHALT.reaktionen['Müde'], titel: 'Wenig Energie heute' });
+    if (e.stimmung && e.stimmung <= 2 && !sym.includes('Traurig')) out.push({ titel: 'Nicht ihr bester Tag', text: 'Frag: „Willst du reden oder lieber abgelenkt werden?“ Und dann mach genau das.' });
   }
   const phasenTipps = (INHALT.phasen[z.phase].fuerIhn || []).filter((t) => !(t.lust && f.lust === false));
   const start = parse(heute()).getDate() % Math.max(1, phasenTipps.length);
@@ -1080,7 +1111,11 @@ function tagSheet(datum) {
       const startHier = (S.eigen.perioden || []).find((p) => !p.geloescht && p.start === datum);
       if (startHier) knoepfe.push(`<button class="knopf zweit" data-action="periode-bearbeiten" data-id="${esc(startHier.id)}">Diese Periode bearbeiten</button>`);
       else if (echt) knoepfe.push(`<button class="knopf zweit" data-action="periode-ende" data-datum="${datum}">Periode endete an diesem Tag</button>`);
-      else knoepfe.push(`<button class="knopf zweit" data-action="periode-start" data-datum="${datum}">Periode begann an diesem Tag</button>`);
+      else {
+        knoepfe.push(`<button class="knopf zweit" data-action="periode-start" data-datum="${datum}">Periode begann an diesem Tag</button>`);
+        const kurzDavor = (S.eigen.perioden || []).some((p) => !p.geloescht && p.start < datum && tageZwischen(p.start, datum) <= 12);
+        if (kurzDavor) knoepfe.push(`<button class="knopf zweit" data-action="periode-ende" data-datum="${datum}">Periode endete an diesem Tag</button>`);
+      }
       html += `<div class="sheet-knoepfe">${knoepfe.join('')}</div>`;
       html += checkinBlock(datum, true);
     } else {
@@ -1088,15 +1123,9 @@ function tagSheet(datum) {
     }
   } else {
     const e = sie?.eintraege?.[datum];
-    if (e && !e.geloescht) {
-      const teile = [];
-      if (f.stimmung && e.stimmung) teile.push(`Stimmung ${STIMMUNG[e.stimmung - 1]}`);
-      if (f.stimmung && e.energie) teile.push(`Energie ${e.energie} von 5`);
-      if (f.lust && e.lust) teile.push(`Lust ${e.lust} von 5`);
-      if (f.symptome && typeof e.schmerz === 'number') teile.push(`Schmerzen: ${['keine', 'leicht', 'mittel', 'stark'][e.schmerz]}`);
-      if (teile.length) html += `<p>${teile.map(esc).join(' · ')}</p>`;
-      if (f.symptome && (e.symptome || []).length) html += `<p class="chips statisch">${e.symptome.map((s) => `<span class="chip an">${esc(s)}</span>`).join('')}</p>`;
-      if (f.notizen && e.notiz) html += `<p class="we-text">„${esc(e.notiz)}“</p>`;
+    const inhalt = e && !e.geloescht ? eintragFuerIhn(e, f) : '';
+    if (inhalt) {
+      html += inhalt;
     } else if (datum <= heute()) {
       html += `<p class="leise">Kein Eintrag an diesem Tag.</p>`;
     }
@@ -1110,8 +1139,9 @@ function phasenWahl(aktiv, action) {
     .map((p) => `<button role="tab" aria-selected="${p === aktiv}" class="pw ${p === aktiv ? 'an' : ''}" style="--pf:${farbe(p)}" data-action="${action}" data-phase="${p}"><span class="perle-mini" style="background:${farbe(p)}"></span>${esc(INHALT.phasen[p].name)}</button>`)
     .join('')}</div>`;
 }
+const zyklusVerborgen = () => rolle() === 'er' && sieDaten()?.freigabe?.zyklus === false;
 function aktuellePhase() {
-  if (rolle() === 'er' && sieDaten()?.freigabe?.zyklus === false) return 'periode';
+  if (zyklusVerborgen()) return null;
   const m = modellCache();
   const z = m ? zyklusAm(m, heute()) : null;
   return z ? (z.phase === 'spaet' ? 'vorher' : z.phase) : 'periode';
@@ -1151,12 +1181,13 @@ function naehrstoffKarte(k) {
 
 /* ---------- Tipps (er) ---------- */
 function tipps() {
-  const ph = UI.tippsPhase || aktuellePhase();
+  const ph = UI.tippsPhase || aktuellePhase() || 'periode';
   const p = INHALT.phasen[ph];
   const name = ihrName();
   return `<section class="block">
     <h1 class="seiten-titel">Für ${esc(name)}</h1>
-    ${phasenWahl(ph, 'tipps-phase')}
+    ${zyklusVerborgen() ? `<p class="hinweis-box">${esc(name)} hat ihren Zyklus nicht freigegeben. Wähle eine Phase, um die Tipps dafür zu lesen.</p>` : ''}
+    ${phasenWahl(UI.tippsPhase || aktuellePhase() || '', 'tipps-phase')}
     <p class="einleitung">${esc(p.koerper)}</p>
     <p>${esc(p.gefuehlEr.replace('{name}', name))}</p>
     ${(sieDaten()?.freigabe || {}).lust !== false ? `<p class="leise">${esc(p.lustEr)}</p>` : ''}
@@ -1177,12 +1208,12 @@ function tipps() {
 /* ---------- Wissen ---------- */
 function wissen() {
   const ph = aktuellePhase();
-  const filter = UI.wissenFilter;
+  const filter = !ph && UI.wissenFilter === 'jetzt' ? 'alle' : UI.wissenFilter;
   let karten = INHALT.wissen.slice();
   if (filter === 'jetzt') karten = karten.filter((k) => !k.phasen.length || k.phasen.includes(ph));
   else if (filter !== 'alle') karten = karten.filter((k) => k.phasen.includes(filter));
   if (rolle() === 'er') karten.sort((a, b) => (b.rolle === 'beide') - (a.rolle === 'beide'));
-  const pills = [['jetzt', 'Passt gerade'], ['alle', 'Alle'], ...INHALT.phasenReihenfolge.map((p) => [p, INHALT.phasen[p].name])];
+  const pills = [...(ph ? [['jetzt', 'Passt gerade']] : []), ['alle', 'Alle'], ...INHALT.phasenReihenfolge.map((p) => [p, INHALT.phasen[p].name])];
   return `<section class="block">
     <h1 class="seiten-titel">Aus der Forschung</h1>
     <p class="einleitung">Einfach erklärt, mit Quelle. Die Kennzeichnung zeigt, wie sicher ein Ergebnis ist.</p>
@@ -1209,7 +1240,7 @@ function wissen() {
 function alleNachrichten() {
   const mein = (S.eigen?.nachrichten || []).map((n) => ({ ...n, vonMir: true }));
   const dein = (S.partner?.nachrichten || []).map((n) => ({ ...n, vonMir: false }));
-  return [...mein, ...dein].filter((n) => !n.geloescht).sort((a, b) => a.erstellt - b.erstellt);
+  return [...mein, ...dein].filter((n) => n && !n.geloescht && Number.isFinite(n.erstellt)).sort((a, b) => a.erstellt - b.erstellt);
 }
 function ungeleseneAnzahl() {
   if (!S.eigen || !S.partner) return 0;
@@ -1270,14 +1301,21 @@ function sheetAuf(html, opts = {}) {
   $('#sheet-inhalt').innerHTML = html;
   s.hidden = false;
   s.dataset.art = opts.art || '';
+  if (!history.state || !history.state.sheet) history.pushState({ sheet: true }, '');
   document.body.classList.add('sheet-offen');
   requestAnimationFrame(() => s.classList.add('auf'));
   const fokus = $('#sheet-inhalt h2, #sheet-inhalt [autofocus]');
   if (fokus) { fokus.setAttribute('tabindex', '-1'); fokus.focus({ preventScroll: true }); }
   fotosEinsetzen();
 }
-function sheetZu() {
+let popIgnorieren = false;
+window.addEventListener('popstate', () => {
+  if (popIgnorieren) { popIgnorieren = false; return; }
+  if (sheetOffen()) sheetZu(true);
+});
+function sheetZu(ausVerlauf) {
   scannerStoppen();
+  if (!ausVerlauf && history.state && history.state.sheet) { popIgnorieren = true; history.back(); }
   const s = $('#sheet');
   s.classList.remove('auf');
   document.body.classList.remove('sheet-offen');
@@ -1340,7 +1378,18 @@ function einstellungen() {
   </section>`;
 }
 
-function einladenSheet(tokenPartner) {
+function einladenSheet(tokenPartner, zeigen) {
+  const name0 = partnerName();
+  if (!zeigen) {
+    return `<h2>${esc(name0)} einladen</h2>
+    <p>Am sichersten bekommt ${esc(name0)} einen eigenen Token. Den kannst du einzeln löschen, falls ein Handy verloren geht.</p>
+    <label class="feld"><span>Token für ${esc(name0)}</span><input type="password" id="einladen-token" autocomplete="off" placeholder="github_pat_…"></label>
+    <p class="fehler" role="alert" id="einladen-fehler"></p>
+    <div class="knopf-reihe">
+      <button class="knopf" data-action="einladen-neu">QR-Code erstellen</button>
+      <button class="knopf zweit" data-action="einladen-eigener">Meinen Token mitgeben</button>
+    </div>`;
+  }
   const code = einladungsCode(tokenPartner);
   const link = location.origin + location.pathname + '#verbinden=' + code;
   let qr = '';
@@ -1353,8 +1402,7 @@ function einladenSheet(tokenPartner) {
   const name = partnerName();
   return `<h2>${esc(name)} einladen</h2>
     <p>Wer diesen Code hat, kann eure Daten lesen und schreiben. Zeig ihn also nur ${esc(name)}, am besten direkt von Handy zu Handy.</p>
-    <label class="feld"><span>Eigener Token für ${esc(name)} (empfohlen)</span><input type="password" id="einladen-token" autocomplete="off" value="${esc(tokenPartner || '')}" placeholder="Leer lassen = dein Token wird mitgegeben"></label>
-    <button class="knopf zweit" data-action="einladen-neu">Code mit diesem Token erstellen</button>
+    <p class="klein-text">${tokenPartner ? `Mit dem eigenen Token für ${esc(name)}.` : 'Mit deinem eigenen Token.'}</p>
     <div class="qr">${qr}</div>
     <div class="knopf-reihe">
       ${navigator.share ? `<button class="knopf" data-action="teilen" data-wert="${esc(link)}">Link teilen</button>` : ''}
@@ -1552,6 +1600,8 @@ const AKTION = {
   async 'ob-code'() {
     const ob = UI.ob;
     ob.code = $('#ob-code')?.value || ob.code;
+    if (verbindetGerade) return;
+    verbindetGerade = true;
     try {
       const c = codeLesen(ob.code);
       ob.fehler = '';
@@ -1562,7 +1612,8 @@ const AKTION = {
       speichern();
       toast('Verbinde …');
       await verbindungPruefen(S.config.sync);
-      await sync();
+      await syncAbwarten();
+      if (UI.syncStatus === 'fehler') throw new Error(S.meta.fehler || 'Synchronisieren hat nicht geklappt.');
       if (c.rolle === 'sie') {
         const hatPerioden = (S.eigen.perioden || []).some((p) => !p.geloescht);
         ob.schritt = hatPerioden ? 'freigabe' : 'periode';
@@ -1574,8 +1625,10 @@ const AKTION = {
       }
     } catch (e) {
       ob.fehler = e.message;
-      if (S.config && !S.config.fertig) S.config.sync = null;
+      if (S.config && !S.config.fertig) { S.config.sync = null; speichern(); statusSetzen('aus'); }
       render();
+    } finally {
+      verbindetGerade = false;
     }
   },
 
@@ -1583,6 +1636,10 @@ const AKTION = {
     const fehler = $('#vb-fehler');
     const codeText = gescannt || $('#vb-code')?.value.trim();
     let c;
+    if (verbindetGerade) return;
+    verbindetGerade = true;
+    const vorher = S.config.sync;
+    const vorherPartner = S.partner;
     try {
       if (codeText) {
         const k = codeLesen(codeText);
@@ -1598,16 +1655,29 @@ const AKTION = {
       }
       if (fehler) fehler.textContent = 'Prüfe Zugriff …';
       await verbindungPruefen(c);
+      const anderesRepo = !vorher || ['owner', 'repo', 'branch', 'pfad'].some((k) => String(vorher[k]).toLowerCase() !== String(c[k]).toLowerCase());
       S.config.sync = c;
+      if (anderesRepo) S.partner = null;
       S.meta.eigenSha = null; S.meta.eigenEtag = null; S.meta.partnerEtag = null; S.meta.dirty = true;
       speichern();
-      await sync();
+      await syncAbwarten();
+      if (UI.syncStatus === 'fehler') {
+        const meldung = S.meta.fehler || 'Synchronisieren hat nicht geklappt.';
+        S.config.sync = vorher;
+        S.partner = vorherPartner;
+        speichern();
+        statusSetzen(verbunden() ? 'fehler' : 'aus');
+        throw new Error(meldung);
+      }
       toast('Verbunden.');
       if (UI.ob) AKTION['ob-fertig']();
       else if (sheetOffen()) sheetAuf(einstellungen(), { art: 'einstellungen' });
     } catch (e) {
-      if (fehler) fehler.textContent = e.message;
+      const f = $('#vb-fehler');
+      if (f) f.textContent = e.message;
       else toast(e.message);
+    } finally {
+      verbindetGerade = false;
     }
   },
   'sync-jetzt': async () => { await sync(); if (sheetOffen() && $('#sheet').dataset.art === 'einstellungen') sheetAuf(einstellungen(), { art: 'einstellungen' }); },
@@ -1618,8 +1688,14 @@ const AKTION = {
     speichern();
     sheetAuf(einstellungen(), { art: 'einstellungen' });
   },
-  einladen() { sheetAuf(einladenSheet(''), { art: 'einladen' }); },
-  'einladen-neu'() { sheetAuf(einladenSheet($('#einladen-token').value.trim()), { art: 'einladen' }); },
+  einladen() { sheetAuf(einladenSheet('', false), { art: 'einladen' }); },
+  'einladen-neu'() {
+    const t = $('#einladen-token').value.trim();
+    if (!t) { $('#einladen-fehler').textContent = 'Bitte den Token eintragen oder „Meinen Token mitgeben“ wählen.'; return; }
+    if (t === S.config.sync.token) { sheetAuf(einladenSheet('', true), { art: 'einladen' }); return; }
+    sheetAuf(einladenSheet(t, true), { art: 'einladen' });
+  },
+  'einladen-eigener'() { sheetAuf(einladenSheet('', true), { art: 'einladen' }); },
   async teilen(el) { try { await navigator.share({ title: 'Mausi', text: 'Hier ist dein Zugang zu unserer Mausi-App:', url: el.dataset.wert }); } catch {} },
   async kopieren(el) { try { await navigator.clipboard.writeText(el.dataset.wert); toast('Kopiert.'); } catch { toast('Kopieren ging nicht. Markiere den Code von Hand.'); } },
   async benachrichtigungen() {
@@ -1704,13 +1780,14 @@ const AKTION = {
     if (e[f] === null) delete e[f];
     e.geaendert = jetzt();
     geaendert();
-    checkinNeu(d);
+    if (f === 'lh' && $('#sheet').hidden) { const y = window.scrollY; render(true); window.scrollTo(0, y); }
+    else checkinNeu(d);
   },
   symptom(el) {
     const d = el.dataset.datum, s = el.dataset.wert;
     const e = (S.eigen.eintraege[d] = S.eigen.eintraege[d] || {});
-    e.symptome = e.symptome || [];
-    e.symptome = e.symptome.includes(s) ? e.symptome.filter((x) => x !== s) : [...e.symptome, s];
+    const alt = nurTexte(e.symptome);
+    e.symptome = alt.includes(s) ? alt.filter((x) => x !== s) : [...alt, s];
     e.geaendert = jetzt();
     geaendert();
     checkinNeu(d);
@@ -1718,7 +1795,8 @@ const AKTION = {
   wunsch(el) {
     const x = el.dataset.wert;
     const w = S.eigen.wunsch && S.eigen.wunsch.datum === heute() ? S.eigen.wunsch : { datum: heute(), liste: [], text: '' };
-    w.liste = w.liste.includes(x) ? w.liste.filter((y) => y !== x) : [...w.liste, x];
+    const alt = nurTexte(w.liste);
+    w.liste = alt.includes(x) ? alt.filter((y) => y !== x) : [...alt, x];
     w.geaendert = jetzt();
     S.eigen.wunsch = w;
     geaendert();
@@ -1795,7 +1873,7 @@ const AKTION = {
     geaendert();
     render();
   },
-  'foto-gross'(el) { if (el.src) sheetAuf(`<img class="foto-gross" src="${el.src}" alt="Foto">`, { art: 'foto' }); },
+  'foto-gross'(el) { if (el.src && el.src.startsWith('blob:')) sheetAuf(`<img class="foto-gross" src="${esc(el.src)}" alt="Foto">`, { art: 'foto' }); },
 };
 
 function checkinNeu(datum) {
@@ -1827,6 +1905,7 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   const f = el.dataset?.feld;
   if (!f) return;
+  if (f === 'temp') return;
   if (f === 'entwurf') {
     UI.entwurf = el.value;
     el.style.height = 'auto';
@@ -1866,6 +1945,7 @@ function feldSpeichern(el) {
     }
     e.geaendert = t;
     geaendert();
+    if ($('#sheet').hidden) render();
   } else if (f === 'wunsch-text') {
     const w = S.eigen.wunsch && S.eigen.wunsch.datum === heute() ? S.eigen.wunsch : { datum: heute(), liste: [], text: '' };
     if (w.text === el.value) return;
@@ -2107,7 +2187,13 @@ function zusammenfuehren(lokal, remote) {
   return o;
 }
 
-let syncLaeuft = false, syncNochmal = false, syncTimer = null;
+let syncLaeuft = false, syncNochmal = false, syncTimer = null, verbindetGerade = false;
+/* Wartet, bis ein laufender Sync fertig ist, und synchronisiert dann selbst */
+async function syncAbwarten() {
+  clearTimeout(syncTimer);
+  while (syncLaeuft) await new Promise((ok) => setTimeout(ok, 100));
+  await sync();
+}
 function syncBald() {
   if (!verbunden()) return;
   clearTimeout(syncTimer);
@@ -2136,8 +2222,10 @@ async function sync() {
     statusSetzen('ok');
   } catch (e) {
     console.warn(e);
+    const neu = UI.syncStatus !== 'fehler' || S.meta.fehler !== e.message;
     S.meta.fehler = e.message;
     statusSetzen('fehler');
+    if (neu && S.config?.fertig && !verbindetGerade) toast(e.message);
   } finally {
     speichern();
     syncLaeuft = false;
@@ -2171,7 +2259,7 @@ async function eigeneDatei() {
       if (stabil(S.eigen) === stabil(remote)) { S.meta.dirty = false; return; }
     }
     const w = await GH.schreiben(pfad, textZuBytes(JSON.stringify(S.eigen, null, 1)), sha, commitText());
-    if (w.konflikt) { S.meta.eigenEtag = null; continue; }
+    if (w.konflikt) { S.meta.eigenEtag = null; await new Promise((ok) => setTimeout(ok, 700 * (versuch + 1))); continue; }
     S.meta.eigenSha = w.sha;
     S.meta.eigenEtag = null;
     S.meta.dirty = false;
@@ -2266,7 +2354,14 @@ function einladungAusLink() {
 function start() {
   einladungAusLink();
   if (S.config && !S.config.fertig && !UI.ob) {
-    UI.ob = { schritt: S.config.rolle === 'sie' && S.eigen && !(S.eigen.perioden || []).length ? 'periode' : 'start', rolle: S.config.rolle, freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false } };
+    let schritt = 'start';
+    if (S.eigen && S.config.rolle === 'sie') {
+      const hatPerioden = (S.eigen.perioden || []).some((p) => !p.geloescht);
+      schritt = !hatPerioden ? 'periode' : S.eigen.freigabe?.geaendert ? 'sync' : 'freigabe';
+    } else if (S.eigen && S.config.rolle === 'er') {
+      schritt = 'sync';
+    }
+    UI.ob = { schritt, rolle: S.config.rolle, name: meinName(), partner: S.config.partnerName, freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false, ...(S.eigen?.freigabe || {}) } };
   }
   statusSetzen(verbunden() ? 'ok' : 'aus');
   render();

@@ -1,5 +1,5 @@
 /* Service Worker: hält die App offline verfügbar. Daten von GitHub werden nie zwischengespeichert. */
-const CACHE = 'mausi-1.1.1';
+const CACHE = 'mausi-1.2.0';
 const DATEIEN = [
   './', 'index.html', 'style.css', 'app.js', 'inhalt.js', 'vendor/qrcode.js', 'fonts/fraunces.woff2',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png',
@@ -24,9 +24,10 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const netz = fetch(e.request).then((r) => {
-      if (r.ok) cache.put(e.request, r.clone());
+      if (r.ok) cache.put(e.request, r.clone()).catch(() => {});
       return r;
     });
+    netz.catch(() => {});
     const zeit = new Promise((ok) => setTimeout(ok, 4000));
     try {
       const r = await Promise.race([netz, zeit.then(() => null)]);

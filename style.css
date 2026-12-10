@@ -99,6 +99,7 @@ svg.strich { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap
 .sync-knopf[data-status="fehler"]::after { background: var(--gefahr); }
 
 main { padding: 0 20px; }
+main, .sheet-karte, .toast { overflow-wrap: anywhere; }
 
 /* Typografie */
 h1, h2, h3 { margin: 0; }
