@@ -399,6 +399,43 @@ INHALT.reaktionen = {
   'Traurig': { titel: 'Sie ist traurig', text: 'Zuhören, in den Arm nehmen, nichts lösen wollen. Ein lieber Gruß in der App hilft auch.' },
   'Unruhig': { titel: 'Sie ist unruhig', text: 'Ein Spaziergang zusammen kann helfen. Bewegung baut Anspannung ab.' },
   'Übelkeit': { titel: 'Ihr ist übel', text: 'Ingwertee, Zwieback, frische Luft. Starke Gerüche in der Küche vermeiden.' },
+  'Pickel': { titel: 'Pickel', text: 'Kommen von den Hormonen. Am besten gar nicht kommentieren.' },
+  starkeBlutung: { titel: 'Starke Blutung heute', text: 'Koch was Eisenreiches (Linsen, Chili, Haferflocken mit Kürbiskernen) und nimm ihr heute so viel ab wie möglich.', studien: ['pasricha2021'] },
+};
+
+/* Tipps für sie, ausgelöst durch ihre eigenen Einträge. {partner} wird durch seinen Namen ersetzt. */
+INHALT.hilfeSie = {
+  'Krämpfe': { titel: 'Gegen die Krämpfe', text: 'Wärme auf den Bauch hilft ähnlich gut wie Schmerzmittel. Dazu Ingwertee und, wenn es geht, ein ruhiger Spaziergang.', studien: ['yuan2026', 'daily2015'] },
+  'Rückenschmerzen': { titel: 'Wärme für den Rücken', text: 'Ein Kirschkernkissen oder eine Wärmflasche auf dem unteren Rücken entspannt die Muskeln. Sanftes Dehnen tut vielen zusätzlich gut.' },
+  'Kopfschmerzen': { titel: 'Gegen die Kopfschmerzen', text: 'Trink ein großes Glas Wasser, mach eine Bildschirmpause und gönn dir Ruhe. Kommen sie jeden Monat rund um die Periode, sprich mit deiner Ärztin, dafür gibt es gezielte Hilfe.' },
+  'Blähbauch': { titel: 'Blähbauch ist normal', text: 'Wassereinlagerungen gehören zur zweiten Zyklushälfte und sind um den ersten Periodentag am stärksten. Bequeme Kleidung, Bewegung und magnesiumreiches Essen wie Nüsse oder Haferflocken helfen vielen.', studien: ['white2011', 'walker1998'] },
+  'Brustspannen': { titel: 'Brustspannen', text: 'Kommt von den Hormonen vor der Periode und geht mit ihr wieder weg. Ein weicher, gut sitzender BH macht es erträglicher.' },
+  'Pickel': { titel: 'Pickel vor der Periode', text: 'Die kommen von den Hormonen und verschwinden meist mit der Periode. Nicht ausdrücken, sanft reinigen.' },
+  'Heißhunger': { titel: 'Heißhunger', text: 'Dein Körper braucht nach dem Eisprung wirklich etwas mehr Energie. Iss lieber sättigend mit Vollkorn, Eiweiß und Nüssen, dann bleibt der Heißhunger kleiner. Ein Stück Zartbitterschokolade ist völlig okay.', studien: ['davidsen2007'] },
+  'Müde': { titel: 'Wenig Energie', text: 'Plane heute Pausen ein und geh früher schlafen. Bist du oft müde, besonders rund um die Periode, lass deinen Eisenwert (Ferritin) prüfen.', studien: ['vaucher2012'] },
+  'Schlecht geschlafen': { titel: 'Besser schlafen', text: 'Vor und während der Periode schlafen viele schlechter. Heute Abend hilft: kühles Zimmer, eine feste Zeit und kein Bildschirm in der letzten Stunde.', studien: ['bakerlee2018'] },
+  'Gereizt': { titel: 'Gereizt', text: 'Das ist okay. Bewegung baut Anspannung ab, und regelmäßiger Sport senkt PMS-Beschwerden nachweislich. Sag {partner} mit einem Wunsch, was du gerade brauchst.', studien: ['pearce2020'] },
+  'Traurig': { titel: 'Sei lieb zu dir', text: 'Schlaf, Stress und Alltag beeinflussen die Stimmung oft stärker als der Zyklus. Rede mit jemandem, dem du vertraust. Wenn du dich jeden Monat vor der Periode richtig niedergeschlagen fühlst, sprich mit deiner Ärztin, das ist gut behandelbar.', studien: ['romans2012'] },
+  'Unruhig': { titel: 'Runterkommen', text: 'Ein Spaziergang an der frischen Luft oder ruhiges Atmen (4 Sekunden ein, 6 Sekunden aus) hilft vielen.' },
+  'Übelkeit': { titel: 'Gegen die Übelkeit', text: 'Kleine Portionen, Ingwertee und frische Luft helfen vielen. Hält es an, lass es abklären.' },
+  'Schmierblutung': { titel: 'Schmierblutung', text: 'Leichte Schmierblutungen rund um den Eisprung oder kurz vor der Periode sind häufig und meist harmlos. Kommen sie öfter oder ungewöhnlich, lass das abklären.' },
+  starkeBlutung: { titel: 'Starke Blutung', text: 'Iss heute eisenreich (Linsen, Haferflocken, Fleisch) mit Vitamin C dazu. Wenn du mehrere Stunden lang jede Stunde wechseln musst oder die Blutung länger als 7 Tage dauert, lass das ärztlich abklären.', studien: ['pasricha2021'] },
+  lhPositiv: { titel: 'Ovulationstest positiv', text: 'Dein Eisprung kommt wahrscheinlich in den nächsten ein bis zwei Tagen. Das sind deine fruchtbarsten Tage, wichtig fürs Verhüten genauso wie für einen Kinderwunsch.', studien: ['wilcox1995'] },
+};
+
+/* Kurze Vorbereitung, wenn eine Beschwerde bei ihr regelmäßig um diesen Zyklustag kommt */
+INHALT.vorbereitungSie = {
+  'Krämpfe': 'Leg dir Wärmflasche und Ingwertee schon bereit.',
+  'Rückenschmerzen': 'Leg dir ein Kirschkernkissen bereit.',
+  'Kopfschmerzen': 'Trink genug und plane den Tag etwas ruhiger.',
+  'Blähbauch': 'Plane bequeme Kleidung ein.',
+  'Brustspannen': 'Leg dir einen weichen BH bereit.',
+  'Heißhunger': 'Leg dir sättigende Snacks wie Nüsse oder Joghurt bereit.',
+  'Müde': 'Plane Pausen und einen frühen Abend ein.',
+  'Schlecht geschlafen': 'Gönn dir eine feste Schlafenszeit.',
+  'Gereizt': 'Plane etwas ein, das dir guttut, und sag {partner} Bescheid.',
+  'Traurig': 'Plane etwas ein, das dir guttut, und sag {partner} Bescheid.',
+  'Unruhig': 'Plane etwas Bewegung an der frischen Luft ein.',
 };
 
 INHALT.wunschTipps = {

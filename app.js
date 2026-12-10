@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -778,7 +778,7 @@ function heuteSie() {
       <label class="feld"><span>Datum</span><input id="erst-start" type="date" max="${h}"></label>
       <button class="knopf" data-action="erst-periode">Speichern</button>
     </section>`;
-    return html + wunschBlock() + checkinBlock(h);
+    return html + checkinBlock(h) + fuerHeuteBlock() + wunschBlock();
   }
   const z = zyklusAm(m, h);
   const pers = persCache();
@@ -814,17 +814,7 @@ function heuteSie() {
     ${hw.length ? `<ul class="hinweise">${hw.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
   </section>`;
 
-  html += checkinBlock(h) + wunschBlock();
-
-  const tipps = ph.fuerSie || [];
-  if (tipps.length) {
-    const t = tipps[parse(h).getDate() % tipps.length];
-    html += `<section class="block">
-      <h2>Für heute</h2>
-      <article class="tipp"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>
-      <button class="link" data-action="tab" data-tab="wissen">Mehr aus der Forschung</button>
-    </section>`;
-  }
+  html += checkinBlock(h) + fuerHeuteBlock() + wunschBlock();
   const g = ph.gerichte || [];
   if (g.length) {
     html += `<section class="block">
@@ -834,6 +824,98 @@ function heuteSie() {
     </section>`;
   }
   return html;
+}
+
+/* ---------- Tipps nach Einträgen ---------- */
+function tippHtml(t) {
+  return `<article class="tipp ${t.dringend ? 'dringend' : ''} ${t.vorwarnung ? 'vorwarnung' : ''}"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>`;
+}
+const gross = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/* Welche Beschwerden hatte sie in früheren Zyklen an welchem Zyklustag? (nur vergangene Tage) */
+function symptomMuster(sie, m) {
+  const map = {};
+  if (!sie || !m) return map;
+  const h = heute();
+  for (const [d, e] of Object.entries(sie.eintraege || {})) {
+    if (!e || e.geloescht || d >= h) continue;
+    const sym = nurTexte(e.symptome).filter((x) => hat(INHALT.hilfeSie, x));
+    if (!sym.length) continue;
+    const z = zyklusAm(m, d);
+    if (!z || z.art !== 'echt') continue;
+    const k = schluessel(z);
+    if (k[0] === 'h' && !z.komplett) continue;
+    for (const x of sym) {
+      map[k] = map[k] || {};
+      (map[k][x] = map[k][x] || new Set()).add(z.start);
+    }
+  }
+  return map;
+}
+/* Beschwerden, die in mindestens zwei früheren Zyklen um den gleichen Zyklustag (±1) kamen */
+function erwarteteBeschwerden(sie, m, tage = 2) {
+  if (!sie || !m) return [];
+  const muster = symptomMuster(sie, m);
+  const out = [];
+  for (let i = 1; i <= tage; i++) {
+    const z = zyklusAm(m, plus(heute(), i));
+    if (!z || z.verspaetet) continue;
+    const k = schluessel(z);
+    const n = parseInt(k.slice(1), 10);
+    const zyklen = {};
+    for (const kk of [k, k[0] + (n - 1), k[0] + (n + 1)]) {
+      for (const [x, set] of Object.entries(muster[kk] || {})) {
+        zyklen[x] = zyklen[x] || new Set();
+        set.forEach((st) => zyklen[x].add(st));
+      }
+    }
+    for (const [x, set] of Object.entries(zyklen)) if (set.size >= 2 && !out.some((o) => o.symptom === x)) out.push({ symptom: x, in: i, zyklen: set.size });
+  }
+  return out;
+}
+function tippsFuerSie(sie, m) {
+  const out = [];
+  const name = partnerName();
+  const mit = (t, extra = {}) => ({ ...t, ...extra, text: t.text.replace('{partner}', name) });
+  const e = sie.eintraege?.[heute()];
+  if (e && !e.geloescht) {
+    const sym = nurTexte(e.symptome);
+    for (const x of sym) if (hat(INHALT.hilfeSie, x)) out.push(mit(INHALT.hilfeSie[x], { dringend: true }));
+    if (e.schmerz >= 2 && !sym.includes('Krämpfe')) out.push(mit(INHALT.hilfeSie['Krämpfe'], { titel: 'Gegen die Schmerzen', dringend: true }));
+    if (e.energie && e.energie <= 2 && !sym.includes('Müde')) out.push(mit(INHALT.hilfeSie['Müde'], { dringend: true }));
+    if (e.stimmung && e.stimmung <= 2 && !sym.includes('Traurig')) out.push(mit(INHALT.hilfeSie['Traurig'], { titel: 'Nicht dein bester Tag', dringend: true }));
+    if (e.blutung === 3) out.push(mit(INHALT.hilfeSie.starkeBlutung, { dringend: true }));
+    if (e.lh === 1) out.push(mit(INHALT.hilfeSie.lhPositiv));
+  }
+  for (const v of erwarteteBeschwerden(sie, m)) {
+    const prep = (INHALT.vorbereitungSie[v.symptom] || 'Plane den Tag etwas ruhiger.').replace('{partner}', name);
+    out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Das kam in ${v.zyklen} deiner letzten Zyklen um diesen Zyklustag. ${prep}`, vorwarnung: true });
+  }
+  return out;
+}
+function fuerHeuteBlock() {
+  const sie = S.eigen;
+  const m = modellCache();
+  const z = m ? zyklusAm(m, heute()) : null;
+  const eigene = tippsFuerSie(sie, m).slice(0, 5);
+  const allg = z ? INHALT.phasen[z.phase].fuerSie || [] : [];
+  const t = allg.length ? allg[parse(heute()).getDate() % allg.length] : null;
+  const e = sie.eintraege?.[heute()];
+  const nochNichts = !e || (!nurTexte(e.symptome).length && e.stimmung == null && e.energie == null && e.schmerz == null);
+  return `<section class="block" id="fuer-heute">
+    <h2>Für dich heute</h2>
+    ${eigene.map(tippHtml).join('')}
+    ${t ? tippHtml(t) : ''}
+    ${nochNichts ? '<p class="klein-text">Trag oben ein, wie es dir geht. Dann bekommst du hier passende Tipps.</p>' : ''}
+    <button class="link" data-action="tab" data-tab="wissen">Mehr aus der Forschung</button>
+  </section>`;
+}
+function tippsNeu() {
+  const alt = $('#inhalt #fuer-heute');
+  if (!alt || rolle() !== 'sie') return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = fuerHeuteBlock();
+  alt.replaceWith(tmp.firstElementChild);
 }
 
 function gericht(g) {
@@ -946,7 +1028,7 @@ function heuteEr() {
   const tipps = tippsFuerHeute(sie, z, e, w);
   html += `<section class="block">
     <h2>Was du heute tun kannst</h2>
-    ${tipps.map((t) => `<article class="tipp ${t.dringend ? 'dringend' : ''}"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>`).join('')}
+    ${tipps.map(tippHtml).join('')}
     <button class="link" data-action="tab" data-tab="tipps">Alle Tipps für diese Phase</button>
   </section>`;
 
@@ -995,6 +1077,15 @@ function tippsFuerHeute(sie, z, e, w) {
     for (const s of sym) if (hat(INHALT.reaktionen, s)) out.push({ ...INHALT.reaktionen[s], dringend: true });
     if (e.schmerz >= 2 && !sym.includes('Krämpfe')) out.push({ ...INHALT.reaktionen['Krämpfe'], titel: 'Sie hat Schmerzen', dringend: true });
   }
+  if (e && f.symptome && e.blutung === 3) out.push({ ...INHALT.reaktionen.starkeBlutung, dringend: true });
+  if (e && f.zyklus !== false && e.lh === 1) out.push({ titel: 'Ihr Ovulationstest war positiv', text: 'Ihr Eisprung kommt wahrscheinlich in den nächsten ein bis zwei Tagen. Das sind die fruchtbarsten Tage, wichtig fürs Verhüten genauso wie für einen Kinderwunsch.', studien: ['wilcox1995'] });
+  if (f.symptome && f.zyklus !== false) {
+    for (const v of erwarteteBeschwerden(sie, modellCache())) {
+      if (!hat(INHALT.reaktionen, v.symptom)) continue;
+      const r = INHALT.reaktionen[v.symptom];
+      out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Das kam bei ${ihrName()} in ${v.zyklen} der letzten Zyklen um diesen Zyklustag. ${r.text}`, studien: r.studien, vorwarnung: true });
+    }
+  }
   if (e && f.stimmung) {
     if (e.energie && e.energie <= 2 && !sym.includes('Müde')) out.push({ ...INHALT.reaktionen['Müde'], titel: 'Wenig Energie heute' });
     if (e.stimmung && e.stimmung <= 2 && !sym.includes('Traurig')) out.push({ titel: 'Nicht ihr bester Tag', text: 'Frag: „Willst du reden oder lieber abgelenkt werden?“ Und dann mach genau das.' });
@@ -1002,7 +1093,7 @@ function tippsFuerHeute(sie, z, e, w) {
   const phasenTipps = (INHALT.phasen[z.phase].fuerIhn || []).filter((t) => !(t.lust && f.lust === false));
   const start = parse(heute()).getDate() % Math.max(1, phasenTipps.length);
   for (let i = 0; i < phasenTipps.length && out.length < 4; i++) out.push(phasenTipps[(start + i) % phasenTipps.length]);
-  return out.slice(0, 5);
+  return out.slice(0, 6);
 }
 
 function gruesseBlock() {
@@ -1782,7 +1873,7 @@ const AKTION = {
     e.geaendert = jetzt();
     geaendert();
     if (f === 'lh' && $('#sheet').hidden) { const y = window.scrollY; render(true); window.scrollTo(0, y); }
-    else checkinNeu(d);
+    else { checkinNeu(d); if (d === heute()) tippsNeu(); }
   },
   symptom(el) {
     const d = el.dataset.datum, s = el.dataset.wert;
@@ -1792,6 +1883,7 @@ const AKTION = {
     e.geaendert = jetzt();
     geaendert();
     checkinNeu(d);
+    if (d === heute()) tippsNeu();
   },
   wunsch(el) {
     const x = el.dataset.wert;
