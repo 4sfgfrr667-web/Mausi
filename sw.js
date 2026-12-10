@@ -1,5 +1,5 @@
 /* Service Worker: hält die App offline verfügbar. Daten von GitHub werden nie zwischengespeichert. */
-const CACHE = 'mausi-1.1.0';
+const CACHE = 'mausi-1.1.1';
 const DATEIEN = [
   './', 'index.html', 'style.css', 'app.js', 'inhalt.js', 'vendor/qrcode.js', 'fonts/fraunces.woff2',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png',
