@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.4.3';
+const VERSION = '1.4.4';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1861,9 +1861,9 @@ const AKTION = {
       const liste = [];
       for (const f of dateien) {
         const id = f.name.slice(0, -5);
-        let name = id;
-        try { const d = await GH.lesen(VR.pfad(id, c), null, c); if (d.status === 200) name = String(jsonAus(d.bytes).name || id); } catch {}
-        liste.push({ id, name });
+        let name = id, weg = false;
+        try { const d = await GH.lesen(VR.pfad(id, c), null, c); if (d.status === 200) { const j = jsonAus(d.bytes); weg = !!j.removedAt; name = String(j.name || id); } } catch {}
+        if (!weg) liste.push({ id, name });
       }
       vr.liste = liste;
       vr.cfg = c;
@@ -2775,8 +2775,10 @@ async function vorratLaden(maxAlter = 120000) {
   const versprechen = (async () => {
     const r = await GH.lesen(pfad, null, c);
     if (r.status === 404) throw new GhFehler('Diesen Haushalt gibt es im Vorratsplaner nicht (mehr). Verbinde ihn in den Einstellungen neu.');
-    let vd;
-    try { vd = vVorbereiten(jsonAus(r.bytes)); } catch { throw new GhFehler('Die Datei dieses Haushalts lässt sich nicht lesen.'); }
+    let roh;
+    try { roh = jsonAus(r.bytes); } catch { throw new GhFehler('Die Datei dieses Haushalts lässt sich nicht lesen.'); }
+    if (roh && roh.removedAt) throw new GhFehler('Dieser Haushalt wurde im Vorratsplaner gelöscht. Wähle in den Einstellungen einen anderen.');
+    const vd = vVorbereiten(roh);
     if (vorratSchluessel() === key) vorratCache = { key, zeit: jetzt(), daten: vd };
     return vd;
   })().finally(() => { if (vorratLaedt === versprechen) vorratLaedt = null; });
@@ -2840,7 +2842,9 @@ async function vEintragen(auswahl, rezept) {
   for (let versuch = 0; versuch < 4; versuch++) {
     const r = await GH.lesen(pfad, null, c);
     if (r.status === 404) throw new GhFehler('Diesen Haushalt gibt es im Vorratsplaner nicht mehr.');
-    const vd = vVorbereiten(jsonAus(r.bytes));
+    const roh = jsonAus(r.bytes);
+    if (roh && roh.removedAt) throw new GhFehler('Dieser Haushalt wurde im Vorratsplaner gelöscht. Wähle in den Einstellungen einen anderen.');
+    const vd = vVorbereiten(roh);
     const t = jetzt();
     const produktFuer = (z, einheit) => {
       let p = vProdukt(vd, [z.name, ...(z.auch || [])]);
