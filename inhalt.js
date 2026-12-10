@@ -457,3 +457,133 @@ INHALT.gruesse = [
   'Ich denk an dich ❤️', 'Du schaffst das heute', 'Wärmflasche ist schon warm', 'Bin stolz auf dich',
   'Freu mich auf heute Abend', 'Soll ich was mitbringen?', 'Du bist wunderschön', 'Hab dich lieb',
 ];
+
+/* ---------- Einkauf: Zutaten für den Vorratsplaner ----------
+   Kategorien sind die IDs aus dem Vorratsplaner (cat-obst, cat-trocken …).
+   Zutat: [Name, Menge für die angegebenen Portionen, Einheit, Kategorie, andere Namen]. */
+INHALT.kategorien = {
+  'cat-frisch': 'Leicht verderblich', 'cat-obst': 'Obst & Gemüse', 'cat-fleisch': 'Fleisch & Fisch', 'cat-milch': 'Milchprodukte & Käse',
+  'cat-brot': 'Brot & Backwaren', 'cat-konserve': 'Konserven', 'cat-trocken': 'Trockenwaren & Nudeln', 'cat-tk': 'Tiefkühl',
+  'cat-gewuerz': 'Gewürze & Saucen', 'cat-getraenk': 'Getränke', 'cat-haushalt': 'Haushalt & Drogerie', 'cat-sonst': 'Sonstiges',
+};
+
+/* Was man kauft, wenn ein Rezept nur einen Esslöffel davon braucht */
+INHALT.vorratsartikel = {
+  'Olivenöl': [1, 'Flasche'], 'Currypulver': [1, 'Pkg'], 'Tahin': [1, 'Glas'], 'Sojasauce': [1, 'Flasche'], 'Sesam': [1, 'Pkg'],
+  'Leinsamen': [1, 'Pkg'], 'Honig': [1, 'Glas'], 'Gemüsebrühe': [1, 'Pkg'], 'Kakaopulver': [1, 'Pkg'],
+};
+
+/* Lebensmittel aus den Nährstoff-Karten: was beim Antippen auf die Liste kommt */
+INHALT.lebensmittel = {
+  'Linsen': ['Linsen', 500, 'g', 'cat-trocken', ['Tellerlinsen', 'Braune Linsen']],
+  'Kichererbsen': ['Kichererbsen', 1, 'Dose', 'cat-konserve'],
+  'Haferflocken': ['Haferflocken', 500, 'g', 'cat-trocken'],
+  'Kürbiskerne': ['Kürbiskerne', 200, 'g', 'cat-trocken'],
+  'Hirse': ['Hirse', 500, 'g', 'cat-trocken'],
+  'Spinat': ['Spinat', 200, 'g', 'cat-obst', ['Babyspinat', 'Blattspinat']],
+  'Rindfleisch': ['Rindfleisch', 300, 'g', 'cat-fleisch'],
+  'Paprika': ['Paprika', 2, 'Stk', 'cat-obst', ['Paprikaschote']],
+  'Brokkoli': ['Brokkoli', 1, 'Stk', 'cat-obst'],
+  'Kiwi': ['Kiwi', 4, 'Stk', 'cat-obst'],
+  'Orangen': ['Orangen', 4, 'Stk', 'cat-obst', ['Orange']],
+  'Beeren': ['Beeren', 250, 'g', 'cat-obst', ['Heidelbeeren', 'Himbeeren', 'Erdbeeren']],
+  'Rosenkohl': ['Rosenkohl', 500, 'g', 'cat-obst', ['Kohlsprossen']],
+  'Vollkornbrot': ['Vollkornbrot', 1, 'Stk', 'cat-brot'],
+  'Mandeln': ['Mandeln', 200, 'g', 'cat-trocken'],
+  'Cashews': ['Cashews', 200, 'g', 'cat-trocken', ['Cashewkerne']],
+  'Bohnen': ['Kidneybohnen', 1, 'Dose', 'cat-konserve', ['Bohnen', 'Weiße Bohnen']],
+  'Zartbitterschokolade': ['Zartbitterschokolade', 1, 'Stk', 'cat-trocken', ['Bitterschokolade']],
+  'Joghurt': ['Naturjoghurt', 2, 'Becher', 'cat-frisch', ['Joghurt']],
+  'Käse': ['Käse', 200, 'g', 'cat-milch'],
+  'Milch': ['Milch', 1, 'l', 'cat-frisch'],
+  'Calciumreiches Mineralwasser': ['Mineralwasser', 6, 'Flasche', 'cat-getraenk'],
+  'Grünkohl': ['Grünkohl', 300, 'g', 'cat-obst'],
+  'Sesam': ['Sesam', 1, 'Pkg', 'cat-trocken'],
+  'Angereicherte Haferdrinks': ['Haferdrink mit Calcium', 1, 'l', 'cat-getraenk', ['Haferdrink', 'Hafermilch']],
+  'Hering': ['Hering', 200, 'g', 'cat-fleisch', ['Matjes']],
+  'Lachs': ['Lachsfilet', 250, 'g', 'cat-fleisch', ['Lachs']],
+  'Makrele': ['Makrele', 200, 'g', 'cat-fleisch'],
+  'Eier': ['Eier', 10, 'Stk', 'cat-frisch', ['Ei']],
+  'Pilze': ['Champignons', 250, 'g', 'cat-obst', ['Pilze']],
+  'Hähnchen': ['Hähnchenbrust', 300, 'g', 'cat-fleisch', ['Hühnerbrust', 'Hähnchen']],
+  'Kartoffeln': ['Kartoffeln', 1, 'kg', 'cat-obst', ['Erdäpfel']],
+  'Bananen': ['Bananen', 4, 'Stk', 'cat-obst', ['Banane']],
+  'Walnüsse': ['Walnüsse', 200, 'g', 'cat-trocken', ['Walnusskerne']],
+  'Feldsalat': ['Feldsalat', 100, 'g', 'cat-frisch', ['Vogerlsalat']],
+  'Leinöl': ['Leinöl', 1, 'Flasche', 'cat-gewuerz'],
+  'Chiasamen': ['Chiasamen', 200, 'g', 'cat-trocken'],
+  'Rapsöl': ['Rapsöl', 1, 'Flasche', 'cat-gewuerz'],
+  'Leinsamen': ['Leinsamen', 1, 'Pkg', 'cat-trocken'],
+};
+
+INHALT.rezepte = {
+  'Linsen-Dal mit Spinat': { emoji: '🍛', portionen: 2, zutaten: [
+    ['Rote Linsen', 150, 'g', 'cat-trocken'], ['Spinat', 200, 'g', 'cat-obst', ['Babyspinat', 'Blattspinat']], ['Kokosmilch', 1, 'Dose', 'cat-konserve'],
+    ['Zwiebeln', 1, 'Stk', 'cat-obst', ['Zwiebel']], ['Knoblauch', 2, 'Stk', 'cat-obst'], ['Ingwer', 1, 'Stk', 'cat-obst'], ['Zitronen', 1, 'Stk', 'cat-obst', ['Zitrone']],
+    ['Currypulver', 1, 'EL', 'cat-gewuerz', ['Curry']], ['Reis', 150, 'g', 'cat-trocken', ['Basmatireis']]],
+    zubereitung: '1. Zwiebel, Knoblauch und Ingwer fein hacken und in etwas Öl anschwitzen.\n2. Currypulver kurz mitrösten.\n3. Linsen, Kokosmilch und 300 ml Wasser dazugeben, 15 min köcheln.\n4. Spinat unterrühren, bis er zusammenfällt.\n5. Mit Salz und Zitronensaft abschmecken, mit Reis servieren.' },
+  'Haferflocken mit Kürbiskernen': { emoji: '🥣', portionen: 2, zutaten: [
+    ['Haferflocken', 100, 'g', 'cat-trocken'], ['Milch', 300, 'ml', 'cat-frisch'], ['Kürbiskerne', 30, 'g', 'cat-trocken'],
+    ['Beeren', 150, 'g', 'cat-obst', ['Heidelbeeren', 'Himbeeren']], ['Orangen', 1, 'Stk', 'cat-obst', ['Orange']]],
+    zubereitung: '1. Haferflocken mit der Milch aufkochen und 3 min quellen lassen.\n2. Mit Beeren, Orangenstücken und Kürbiskernen toppen.' },
+  'Lachs mit Ofengemüse': { emoji: '🐟', portionen: 2, zutaten: [
+    ['Lachsfilet', 250, 'g', 'cat-fleisch', ['Lachs']], ['Kartoffeln', 500, 'g', 'cat-obst', ['Erdäpfel']], ['Paprika', 2, 'Stk', 'cat-obst'],
+    ['Brokkoli', 1, 'Stk', 'cat-obst'], ['Olivenöl', 2, 'EL', 'cat-gewuerz']],
+    zubereitung: '1. Ofen auf 200 °C vorheizen.\n2. Kartoffeln in Spalten schneiden, mit Öl und Salz 15 min backen.\n3. Paprika und Brokkoli dazu, Lachs obenauf, weitere 15 min backen.' },
+  'Frischer Ingwertee': { emoji: '🫖', portionen: 2, zutaten: [
+    ['Ingwer', 1, 'Stk', 'cat-obst'], ['Zitronen', 1, 'Stk', 'cat-obst', ['Zitrone']], ['Honig', 1, 'EL', 'cat-gewuerz']],
+    zubereitung: '1. Ein daumengroßes Stück Ingwer in Scheiben schneiden.\n2. Mit 500 ml kochendem Wasser übergießen und 10 min ziehen lassen.\n3. Mit Honig und Zitrone abschmecken.' },
+  'Bowl mit Quinoa und Kichererbsen': { emoji: '🥗', portionen: 2, zutaten: [
+    ['Quinoa', 120, 'g', 'cat-trocken'], ['Kichererbsen', 1, 'Dose', 'cat-konserve'], ['Feldsalat', 100, 'g', 'cat-frisch', ['Vogerlsalat']],
+    ['Paprika', 1, 'Stk', 'cat-obst'], ['Tahin', 2, 'EL', 'cat-gewuerz', ['Tahini', 'Sesampaste']], ['Zitronen', 1, 'Stk', 'cat-obst', ['Zitrone']]],
+    zubereitung: '1. Quinoa nach Packung kochen.\n2. Kichererbsen abspülen und mit etwas Öl und Paprikapulver knusprig rösten.\n3. Tahin mit Zitronensaft und etwas Wasser verrühren.\n4. Alles mit Feldsalat und Paprikastreifen in Schüsseln anrichten.' },
+  'Rührei mit Spinat': { emoji: '🍳', portionen: 2, zutaten: [
+    ['Eier', 4, 'Stk', 'cat-frisch', ['Ei']], ['Spinat', 100, 'g', 'cat-obst', ['Babyspinat', 'Blattspinat']], ['Vollkornbrot', 1, 'Stk', 'cat-brot'],
+    ['Kirschtomaten', 250, 'g', 'cat-obst', ['Cherrytomaten', 'Cocktailtomaten']]],
+    zubereitung: '1. Spinat in etwas Butter zusammenfallen lassen.\n2. Verquirlte Eier dazugeben und bei mittlerer Hitze stocken lassen.\n3. Mit Salz und Pfeffer würzen, auf Vollkornbrot mit Tomaten servieren.' },
+  'Gemüsepfanne mit Tofu': { emoji: '🥢', portionen: 2, zutaten: [
+    ['Tofu', 200, 'g', 'cat-frisch'], ['Brokkoli', 1, 'Stk', 'cat-obst'], ['Paprika', 1, 'Stk', 'cat-obst'], ['Zuckerschoten', 150, 'g', 'cat-obst'],
+    ['Sojasauce', 2, 'EL', 'cat-gewuerz'], ['Sesam', 1, 'EL', 'cat-trocken'], ['Vollkornreis', 150, 'g', 'cat-trocken']],
+    zubereitung: '1. Reis kochen.\n2. Tofu würfeln und in etwas Öl knusprig anbraten.\n3. Gemüse dazugeben und 5 min braten.\n4. Mit Sojasauce ablöschen und mit Sesam bestreuen.' },
+  'Linsensalat mit Feta': { emoji: '🥗', portionen: 2, zutaten: [
+    ['Beluga-Linsen', 150, 'g', 'cat-trocken'], ['Feta', 150, 'g', 'cat-milch', ['Schafskäse']], ['Walnüsse', 40, 'g', 'cat-trocken'],
+    ['Rucola', 80, 'g', 'cat-frisch'], ['Zitronen', 1, 'Stk', 'cat-obst', ['Zitrone']], ['Olivenöl', 2, 'EL', 'cat-gewuerz']],
+    zubereitung: '1. Linsen in etwa 20 min weich kochen und abkühlen lassen.\n2. Mit Rucola, zerbröseltem Feta und gehackten Walnüssen mischen.\n3. Mit Zitronensaft, Olivenöl, Salz und Pfeffer anmachen.' },
+  'Vollkornpasta mit Gemüse': { emoji: '🍝', portionen: 2, zutaten: [
+    ['Vollkornnudeln', 250, 'g', 'cat-trocken'], ['Zucchini', 1, 'Stk', 'cat-obst'], ['Paprika', 1, 'Stk', 'cat-obst'],
+    ['Kirschtomaten', 250, 'g', 'cat-obst', ['Cherrytomaten', 'Cocktailtomaten']], ['Basilikum', 1, 'Bund', 'cat-frisch'], ['Parmesan', 40, 'g', 'cat-milch']],
+    zubereitung: '1. Nudeln kochen.\n2. Zucchini und Paprika würfeln, in Olivenöl anbraten, Tomaten halbieren und kurz mitbraten.\n3. Mit den Nudeln mischen, mit Basilikum und Parmesan servieren.' },
+  'Joghurt mit Beeren und Leinsamen': { emoji: '🫐', portionen: 2, zutaten: [
+    ['Naturjoghurt', 2, 'Becher', 'cat-frisch', ['Joghurt']], ['Beeren', 200, 'g', 'cat-obst', ['Heidelbeeren', 'Himbeeren']], ['Leinsamen', 2, 'EL', 'cat-trocken']],
+    zubereitung: 'Joghurt in Schüsseln füllen, Beeren und Leinsamen darüber.' },
+  'Ofenkartoffel mit Kräuterquark': { emoji: '🥔', portionen: 2, zutaten: [
+    ['Kartoffeln', 800, 'g', 'cat-obst', ['Erdäpfel']], ['Quark', 250, 'g', 'cat-frisch', ['Topfen', 'Magerquark']], ['Schnittlauch', 1, 'Bund', 'cat-frisch'],
+    ['Brokkoli', 1, 'Stk', 'cat-obst']],
+    zubereitung: '1. Große Kartoffeln waschen, mehrmals einstechen und bei 200 °C etwa 50 min backen.\n2. Quark mit Schnittlauch, Salz und Pfeffer verrühren.\n3. Brokkoli 5 min dämpfen.\n4. Kartoffeln aufschneiden und mit dem Quark füllen.' },
+  'Kichererbsen-Curry': { emoji: '🍛', portionen: 2, zutaten: [
+    ['Kichererbsen', 1, 'Dose', 'cat-konserve'], ['Kokosmilch', 1, 'Dose', 'cat-konserve'], ['Passierte Tomaten', 1, 'Pkg', 'cat-konserve'],
+    ['Spinat', 150, 'g', 'cat-obst', ['Babyspinat', 'Blattspinat']], ['Zwiebeln', 1, 'Stk', 'cat-obst', ['Zwiebel']], ['Knoblauch', 2, 'Stk', 'cat-obst'],
+    ['Currypulver', 1, 'EL', 'cat-gewuerz', ['Curry']], ['Vollkornreis', 150, 'g', 'cat-trocken']],
+    zubereitung: '1. Reis kochen.\n2. Zwiebel und Knoblauch anschwitzen, Curry kurz mitrösten.\n3. Kichererbsen, Tomaten und Kokosmilch dazugeben, 15 min köcheln.\n4. Spinat unterheben und abschmecken.' },
+  'Porridge mit Banane und Nüssen': { emoji: '🥣', portionen: 2, zutaten: [
+    ['Haferflocken', 100, 'g', 'cat-trocken'], ['Milch', 400, 'ml', 'cat-frisch'], ['Bananen', 2, 'Stk', 'cat-obst', ['Banane']], ['Walnüsse', 30, 'g', 'cat-trocken']],
+    zubereitung: '1. Haferflocken mit Milch 3 bis 4 min köcheln.\n2. Mit Bananenscheiben und gehackten Walnüssen servieren.' },
+  'Snack gegen Heißhunger': { emoji: '🍫', portionen: 2, zutaten: [
+    ['Naturjoghurt', 1, 'Becher', 'cat-frisch', ['Joghurt']], ['Zartbitterschokolade', 1, 'Stk', 'cat-trocken', ['Bitterschokolade']], ['Mandeln', 50, 'g', 'cat-trocken']],
+    zubereitung: 'Joghurt mit zwei Stück Zartbitterschokolade und ein paar Mandeln.' },
+  'Lachs mit Süßkartoffel': { emoji: '🍠', portionen: 2, zutaten: [
+    ['Lachsfilet', 250, 'g', 'cat-fleisch', ['Lachs']], ['Süßkartoffeln', 500, 'g', 'cat-obst', ['Süßkartoffel']], ['Spinat', 200, 'g', 'cat-obst', ['Babyspinat', 'Blattspinat']],
+    ['Olivenöl', 2, 'EL', 'cat-gewuerz']],
+    zubereitung: '1. Süßkartoffeln würfeln, mit Öl und Salz bei 200 °C 25 min backen.\n2. Lachs für die letzten 12 min mit in den Ofen geben.\n3. Spinat in der Pfanne zusammenfallen lassen.' },
+  'Linsensuppe': { emoji: '🍲', portionen: 2, zutaten: [
+    ['Linsen', 200, 'g', 'cat-trocken', ['Tellerlinsen', 'Braune Linsen']], ['Karotten', 2, 'Stk', 'cat-obst', ['Karotte', 'Möhren']], ['Kartoffeln', 300, 'g', 'cat-obst', ['Erdäpfel']],
+    ['Zwiebeln', 1, 'Stk', 'cat-obst', ['Zwiebel']], ['Gemüsebrühe', 1, 'EL', 'cat-gewuerz', ['Gemüsesuppe', 'Suppenwürfel']]],
+    zubereitung: '1. Zwiebel, Karotten und Kartoffeln würfeln und in etwas Öl anschwitzen.\n2. Linsen und 1 l Brühe dazugeben, 30 min köcheln.\n3. Mit Salz, Pfeffer und einem Schuss Essig abschmecken.' },
+  'Bananen-Hafer-Pancakes': { emoji: '🥞', portionen: 2, zutaten: [
+    ['Bananen', 2, 'Stk', 'cat-obst', ['Banane']], ['Eier', 2, 'Stk', 'cat-frisch', ['Ei']], ['Haferflocken', 80, 'g', 'cat-trocken'],
+    ['Naturjoghurt', 1, 'Becher', 'cat-frisch', ['Joghurt']], ['Beeren', 150, 'g', 'cat-obst', ['Heidelbeeren', 'Himbeeren']]],
+    zubereitung: '1. Bananen zerdrücken, mit Eiern und Haferflocken verrühren.\n2. Kleine Pancakes bei mittlerer Hitze von beiden Seiten braten.\n3. Mit Joghurt und Beeren servieren.' },
+  'Heißer Kakao': { emoji: '☕', portionen: 2, zutaten: [
+    ['Milch', 400, 'ml', 'cat-frisch'], ['Kakaopulver', 2, 'EL', 'cat-trocken', ['Kakao', 'Backkakao']]],
+    zubereitung: 'Milch erhitzen, Kakaopulver und nach Geschmack etwas Honig einrühren.' },
+};

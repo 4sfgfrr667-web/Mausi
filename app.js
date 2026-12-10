@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -583,6 +583,7 @@ function persCache() {
 
 /* ---------- Icons ---------- */
 const ICON = {
+  wagen: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="M3 4h2.2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.4-1.1L20.5 8H6.3"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></svg>',
   heute: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="1.6"/><circle cx="18.9" cy="8" r="1.6"/><circle cx="18.9" cy="16" r="1.6"/><circle cx="12" cy="20" r="1.6"/><circle cx="5.1" cy="16" r="1.6"/><circle cx="5.1" cy="8" r="2.6"/></svg>',
   kalender: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   essen: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="M3.5 11h17a8.5 8.5 0 0 1-17 0Z"/><path d="M9 7c0-1.5 1-2 1-3.5M13.5 7c0-1.5 1-2 1-3.5"/></svg>',
@@ -646,6 +647,7 @@ function render(erzwingen) {
     if (liste) liste.scrollIntoView({ block: 'end' });
     alsGelesenMarkieren();
   }
+  if (UI.tab === 'essen' || UI.tab === 'tipps') vorratAuffrischen();
   try { if ('setAppBadge' in navigator) { const n = ungeleseneAnzahl(); (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } } catch {}
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWartet) render(); }, 600));
@@ -920,7 +922,8 @@ function tippsNeu() {
 }
 
 function gericht(g) {
-  return `<li><strong>${esc(g.name)}</strong><span>${esc(g.text)}</span>${(g.tags || []).length ? `<span class="tags">${g.tags.map((t) => `<em>${esc(INHALT.naehrstoffe[t]?.name || t)}</em>`).join('')}</span>` : ''}</li>`;
+  const r = INHALT.rezepte[g.name];
+  return `<li><strong>${esc(g.name)}</strong><span>${esc(g.text)}</span>${(g.tags || []).length ? `<span class="tags">${g.tags.map((t) => `<em>${esc(INHALT.naehrstoffe[t]?.name || t)}</em>`).join('')}</span>` : ''}${r ? `<button class="gericht-knopf" data-action="rezept" data-name="${esc(g.name)}">${VR.verbunden() ? `${ICON.wagen} Zutaten auf die Einkaufsliste` : 'Zutaten und Rezept'}</button>` : ''}</li>`;
 }
 
 function postHinweis() {
@@ -1253,6 +1256,7 @@ function essen() {
     <h2>Passt jetzt besonders</h2>
     ${p.essen.map((k) => naehrstoffKarte(k)).join('')}
   </section>
+  ${VR.verbunden() ? '<p class="klein-text vr-hinweis">Tipp ein Lebensmittel an, um es auf eure Einkaufsliste zu setzen. ✓ heißt: ist daheim.</p>' : ''}
   ${p.gerichte.length ? `<section class="block"><h2>Ideen</h2><ul class="gerichte">${p.gerichte.map(gericht).join('')}</ul></section>` : ''}
   <section class="block ehrlich">
     <h2>Ehrlich gesagt</h2>
@@ -1260,13 +1264,21 @@ function essen() {
     <p class="klein-text">Tageswerte: Referenzwerte der Deutschen Gesellschaft für Ernährung (DGE/ÖGE, 2024) für Frauen von 25 bis 50 Jahren mit Periode. Nahrungsergänzung nur nach Rücksprache mit Ärztin oder Arzt.</p>
   </section>`;
 }
+function lmChips(quellen) {
+  if (!VR.verbunden()) return `<p class="chips statisch">${quellen.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</p>`;
+  return `<p class="chips">${quellen.map((q) => {
+    if (!INHALT.lebensmittel[q]) return `<span class="chip still">${esc(q)}</span>`;
+    const st = lmStatus(q);
+    return `<button class="chip kaufbar ${st}" data-action="lm" data-chip="${esc(q)}" aria-label="${esc(q)}${st === 'da' ? ', daheim' : st === 'liste' ? ', steht auf der Liste' : ''}. Auf die Einkaufsliste setzen">${esc(q)}${st === 'da' ? ' <span aria-hidden="true">✓</span>' : st === 'liste' ? ` <span aria-hidden="true" class="mini-wagen">${ICON.wagen}</span>` : ''}</button>`;
+  }).join('')}</p>`;
+}
 function naehrstoffKarte(k) {
   const n = INHALT.naehrstoffe[k];
   if (!n) return '';
   return `<article class="naehrstoff">
     <header><h3>${esc(n.name)}</h3><span class="wert">${esc(n.wert)}<small>${n.wert.includes('kein') ? '' : ' pro Tag'}</small></span></header>
     <p>${esc(n.warum)}</p>
-    <p class="chips statisch">${n.quellen.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</p>
+    ${lmChips(n.quellen)}
     ${n.tipp ? `<p class="leise">${esc(n.tipp)}</p>` : ''}
     ${studienLinks(n.studien)}
   </article>`;
@@ -1289,7 +1301,11 @@ function tipps() {
     <h2>Was hilft</h2>
     ${p.fuerIhn.filter((t) => !(t.lust && (sieDaten()?.freigabe || {}).lust === false)).map((t) => `<article class="tipp"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>`).join('')}
   </section>
-  ${p.gerichte.length ? `<section class="block"><h2>Koch ihr was</h2><p class="leise">${esc(p.essenText)}</p><ul class="gerichte">${p.gerichte.map(gericht).join('')}</ul></section>` : ''}
+  ${p.gerichte.length || p.essen.length ? `<section class="block"><h2>Koch ihr was</h2><p class="leise">${esc(p.essenText)}</p>${p.gerichte.length ? `<ul class="gerichte">${p.gerichte.map(gericht).join('')}</ul>` : ''}
+    <h3 class="unter-titel">Gut für diese Phase</h3>
+    ${p.essen.map((k) => INHALT.naehrstoffe[k]).filter(Boolean).map((n) => `<div class="lm-zeile"><span>${esc(n.name)}</span>${lmChips(n.quellen)}</div>`).join('')}
+    ${VR.verbunden() ? '<p class="klein-text">Tipp ein Lebensmittel an, um es auf eure Einkaufsliste zu setzen. ✓ heißt: ist daheim.</p>' : ''}
+  </section>` : ''}
   <section class="block">
     <h2>Wenn sie …</h2>
     <div class="aufklapp">${Object.entries(INHALT.reaktionen)
@@ -1452,6 +1468,10 @@ function einstellungen() {
       <button class="link gefahr" data-action="trennen">Verbindung auf diesem Gerät trennen</button>`
       : verbindenFormular()}
   </section>
+  <section class="es" id="es-vorrat">
+    <h3>Vorratsplaner</h3>
+    ${vorratEinstellungen()}
+  </section>
   <section class="es">
     <h3>Benachrichtigungen</h3>
     <p class="klein-text">Die App meldet neue Nachrichten, solange sie geöffnet ist oder im Hintergrund läuft.</p>
@@ -1469,6 +1489,38 @@ function einstellungen() {
     <p class="klein-text">Version ${VERSION}. Die Prognosen sind Schätzungen aus dem Kalender und Durchschnittswerten aus Studien. Keine Verhütung, kein Ersatz für ärztlichen Rat.</p>
     <p class="klein-text">Nährstoffwerte: DGE/ÖGE-Referenzwerte (2024). Schrift: Fraunces (SIL Open Font License). QR-Codes: qrcode-generator von Kazuhiko Arase (MIT).</p>
   </section>`;
+}
+
+function vorratEinstellungen() {
+  const v = S.config.vorrat;
+  if (VR.verbunden()) {
+    const c = VR.cfg();
+    return `<p>Verbunden mit dem Haushalt „${esc(v.haushaltName || v.haushalt)}“.</p>
+      <p class="klein-text">${esc(c.owner)}/${esc(c.repo)}${v.vonVorrat ? ', mit der Verbindung des Vorratsplaners auf diesem Gerät' : ''}. Zutaten aus Mausi kommen auf die Einkaufsliste dieses Haushalts. Zyklusdaten landen dort nie.</p>
+      <button class="link gefahr" data-action="vr-trennen">Vorratsplaner trennen</button>`;
+  }
+  const vr = UI.vr || {};
+  const vk = vorratKonfig();
+  const st = S.config.sync || {};
+  const kopf = `<p class="klein-text">Dann kommen Rezepte und Lebensmittel aus Mausi mit einem Tipp auf eure Einkaufsliste. Mausi schreibt dort nur Einkaufsliste und Rezepte hinein, nichts über den Zyklus.</p>`;
+  const haushaltKnoepfe = (liste, quelle) => `<div class="vr-liste">${liste.map((h) => `<button class="knopf zweit" data-action="vr-waehlen" data-quelle="${quelle}" data-id="${esc(h.id)}" data-name="${esc(h.name)}">${esc(h.name)}</button>`).join('')}</div>`;
+  const auto = vk && vk.haushalte.length
+    ? `<p>Der Vorratsplaner ist auf diesem Gerät eingerichtet. Welcher Haushalt?</p>${haushaltKnoepfe(vk.haushalte, 'vorrat')}`
+    : '';
+  const gefunden = vr.liste ? (vr.liste.length ? `<p>Gefunden:</p>${haushaltKnoepfe(vr.liste, 'hand')}` : '<p>In diesem Ordner liegt noch kein Haushalt. Leg im Vorratsplaner zuerst einen an und synchronisiere ihn.</p>') : '';
+  return `${kopf}${auto}
+    <details class="vr-hand" ${!vk || vr.offen ? 'open' : ''}>
+      <summary>${vk ? 'Anderes Repo eintragen' : 'Verbindung eintragen'}</summary>
+      <label class="feld"><span>Repo mit den Vorratsdaten</span><input type="text" id="vr-repo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(vr.repo ?? ((st.owner || 'DEINNAME') + '/vorrat-daten'))}"></label>
+      <div class="zwei-felder">
+        <label class="feld"><span>Ordner</span><input type="text" id="vr-ordner" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(vr.ordner ?? 'haushalte')}"></label>
+        <label class="feld"><span>Branch</span><input type="text" id="vr-branch" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(vr.branch ?? 'main')}"></label>
+      </div>
+      <label class="feld"><span>Token (leer lassen, wenn dein Mausi-Token auch das Vorrat-Repo darf)</span><input type="password" id="vr-token" autocomplete="off" placeholder="github_pat_…"></label>
+      <p class="fehler" role="alert">${esc(vr.fehler || '')}</p>
+      <button class="knopf zweit" data-action="vr-suchen" ${vr.laeuft ? 'disabled' : ''}>${vr.laeuft ? 'Suche …' : 'Haushalte suchen'}</button>
+      ${gefunden}
+    </details>`;
 }
 
 function einladenSheet(tokenPartner, zeigen) {
@@ -1648,7 +1700,164 @@ function periodeEnde(datum) {
 }
 
 /* ---------- Aktionen ---------- */
+function einstellungenErneuern() {
+  if (sheetOffen() && $('#sheet').dataset.art === 'einstellungen') sheetErneuern(einstellungen());
+}
+function vrFormular() {
+  const vr = (UI.vr = UI.vr || {});
+  vr.repo = $('#vr-repo')?.value.trim() ?? vr.repo;
+  vr.ordner = $('#vr-ordner')?.value.trim() ?? vr.ordner;
+  vr.branch = $('#vr-branch')?.value.trim() ?? vr.branch;
+  const tok = $('#vr-token')?.value.trim();
+  if (tok) vr.token = tok;
+  return vr;
+}
+
 const AKTION = {
+  rezept(el) {
+    const name = el.dataset.name;
+    const r = INHALT.rezepte[name];
+    if (!r) return;
+    UI.einkauf = { name, portionen: r.portionen || 2, vd: null, fehler: '', wahl: null, rezept: true };
+    sheetAuf(rezeptSheet(), { art: 'rezept' });
+    if (VR.verbunden()) einkaufLaden();
+  },
+  'ek-neu-laden'() { if (UI.einkauf) { UI.einkauf.fehler = ''; sheetErneuern(rezeptSheet()); einkaufLaden(0); } },
+  'ek-portionen'(el) {
+    const ek = UI.einkauf;
+    if (!ek) return;
+    ek.portionen = clamp(ek.portionen + Number(el.dataset.schritt), 1, 12);
+    ek.wahl = null;
+    sheetErneuern(rezeptSheet());
+  },
+  async 'ek-ausfuehren'() {
+    const ek = UI.einkauf;
+    if (!ek || ek.laeuft || !VR.verbunden()) return;
+    const zeilen = einkaufZeilen();
+    const auswahl = zeilen.filter((z, i) => ek.wahl?.[i] && z.kaufen.menge > 0);
+    const mitRezept = ek.rezept !== false;
+    if (!auswahl.length && !mitRezept) return;
+    ek.laeuft = true;
+    ek.schreibFehler = '';
+    sheetErneuern(rezeptSheet());
+    try {
+      await vEintragen(auswahl, mitRezept ? { name: ek.name, ...INHALT.rezepte[ek.name] } : null);
+      ek.laeuft = false;
+      sheetZu();
+      toast(auswahl.length ? `${auswahl.length === 1 ? '1 Sache steht' : auswahl.length + ' Sachen stehen'} jetzt auf eurer Einkaufsliste.` : 'Rezept im Vorratsplaner gespeichert.');
+    } catch (e) {
+      ek.laeuft = false;
+      ek.schreibFehler = e.message || 'Das hat nicht geklappt.';
+      if (UI.einkauf === ek && sheetOffen()) sheetErneuern(rezeptSheet());
+    }
+  },
+  lm(el) {
+    const chip = el.dataset.chip;
+    if (!INHALT.lebensmittel[chip] || !VR.verbunden()) return;
+    const lm = (UI.lm = { chip, vd: vorratCache && vorratCache.key === vorratSchluessel() ? vorratCache.daten : null });
+    sheetAuf(lmSheetInhalt(), { art: 'lm' });
+    vorratLaden(15000).then((vd) => { lm.vd = vd; }, (e) => { lm.ladeFehler = e.message; })
+      .finally(() => { if (UI.lm === lm && sheetOffen() && $('#sheet').dataset.art === 'lm') { lm.menge = $('#lm-menge')?.value; sheetErneuern(lmSheetInhalt()); } });
+  },
+  async 'lm-ausfuehren'() {
+    const lm = UI.lm;
+    if (!lm || lm.laeuft || !VR.verbunden()) return;
+    const z = lebensmittelZutat(lm.chip);
+    lm.menge = $('#lm-menge')?.value || '';
+    const menge = Math.round(parseFloat(lm.menge.replace(',', '.')) * 1000) / 1000;
+    if (!(menge > 0 && menge < 100000)) { lm.fehler = 'Bitte eine Menge eingeben.'; sheetErneuern(lmSheetInhalt()); return; }
+    lm.laeuft = true;
+    lm.fehler = '';
+    sheetErneuern(lmSheetInhalt());
+    try {
+      await vEintragen([{ ...z, kaufen: { menge: V_ZAEHL.includes(z.einheit) ? Math.ceil(menge) : menge, einheit: z.einheit } }], null);
+      lm.laeuft = false;
+      sheetZu();
+      toast(`${z.name} steht auf eurer Einkaufsliste.`);
+    } catch (e) {
+      lm.laeuft = false;
+      lm.fehler = e.message || 'Das hat nicht geklappt.';
+      if (UI.lm === lm && sheetOffen()) sheetErneuern(lmSheetInhalt());
+    }
+  },
+  'vr-einrichten'() {
+    sheetAuf(einstellungen(), { art: 'einstellungen' });
+    setTimeout(() => $('#es-vorrat')?.scrollIntoView({ block: 'start' }), 60);
+  },
+  async 'vr-suchen'() {
+    const vr = vrFormular();
+    if (vr.laeuft) return;
+    const teile = (vr.repo || '').replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').split('/').filter(Boolean);
+    const owner = teile.length >= 2 ? teile[0] : S.config.sync?.owner;
+    const repo = teile.length >= 2 ? teile[1] : teile[0];
+    const token = vr.token || S.config.sync?.token;
+    vr.liste = null;
+    if (!owner || !repo || !/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) { vr.fehler = 'Bitte das Repo als „name/vorrat-daten“ eintragen.'; return einstellungenErneuern(); }
+    if (!token) { vr.fehler = 'Bitte einen Token eintragen.'; return einstellungenErneuern(); }
+    const c = { owner, repo, branch: vr.branch || 'main', dir: (vr.ordner || 'haushalte').replace(/^\/+|\/+$/g, ''), token };
+    vr.laeuft = true;
+    vr.fehler = '';
+    einstellungenErneuern();
+    try {
+      const r = await GH.anfrage('GET', GH.inhalt(c.dir) + '?ref=' + encodeURIComponent(c.branch), { c });
+      if (r.status === 404) throw new GhFehler('Nicht gefunden. Stimmen Repo, Ordner und Branch? Und darf der Token auf dieses Repo zugreifen?');
+      if (!r.ok) throw await ghFehler(r);
+      const j = await r.json();
+      const dateien = (Array.isArray(j) ? j : []).filter((f) => f.type === 'file' && /^[\w.-]+\.json$/.test(f.name)).slice(0, 12);
+      const liste = [];
+      for (const f of dateien) {
+        const id = f.name.slice(0, -5);
+        let name = id;
+        try { const d = await GH.lesen(VR.pfad(id, c), null, c); if (d.status === 200) name = String(jsonAus(d.bytes).name || id); } catch {}
+        liste.push({ id, name });
+      }
+      vr.liste = liste;
+      vr.cfg = c;
+      vr.eigenerToken = !!vr.token;
+    } catch (e) {
+      vr.fehler = e.message || 'Das hat nicht geklappt.';
+    }
+    vr.laeuft = false;
+    vr.offen = true;
+    einstellungenErneuern();
+  },
+  async 'vr-waehlen'(el) {
+    const vr = UI.vr || {};
+    const id = el.dataset.id;
+    if (!/^[\w.-]+$/.test(id)) return;
+    const vorher = S.config.vorrat;
+    if (el.dataset.quelle === 'vorrat') {
+      const vk = vorratKonfig();
+      if (!vk) return;
+      S.config.vorrat = { vonVorrat: true, owner: vk.owner, repo: vk.repo, branch: vk.branch, dir: vk.dir, haushalt: id, haushaltName: el.dataset.name };
+    } else {
+      if (!vr.cfg) return;
+      const { token, ...rest } = vr.cfg;
+      S.config.vorrat = { ...rest, token: vr.eigenerToken ? token : null, haushalt: id, haushaltName: el.dataset.name };
+    }
+    vorratCache = null;
+    el.disabled = true;
+    try {
+      await vorratLaden(0);
+    } catch (e) {
+      S.config.vorrat = vorher;
+      vorratCache = null;
+      (UI.vr = UI.vr || {}).fehler = e.message || 'Kein Zugriff auf diesen Haushalt.';
+      UI.vr.offen = true;
+      return einstellungenErneuern();
+    }
+    speichern();
+    UI.vr = null;
+    einstellungenErneuern();
+    toast(`Mit „${S.config.vorrat.haushaltName}“ verbunden.`);
+  },
+  'vr-trennen'() {
+    delete S.config.vorrat;
+    vorratCache = null;
+    UI.vr = null;
+    speichern();
+    einstellungenErneuern();
+  },
   tab(el) { UI.tab = el.dataset.tab; if (sheetOffen()) sheetZu(); render(); window.scrollTo({ top: 0 }); },
   einstellungen() { if (S.config?.fertig) sheetAuf(einstellungen(), { art: 'einstellungen' }); },
   'sheet-zu': () => sheetZu(),
@@ -1999,7 +2208,7 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   const f = el.dataset?.feld;
   if (!f) return;
-  if (f === 'temp') return;
+  if (f === 'temp' || f === 'ek-wahl') return;
   if (f === 'entwurf') {
     UI.entwurf = el.value;
     el.style.height = 'auto';
@@ -2012,6 +2221,8 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.id === 'foto-input' && el.files?.[0]) return fotoGewaehlt(el.files[0]);
+  if (el.dataset?.feld === 'ek-wahl' && UI.einkauf?.wahl) { UI.einkauf.wahl[Number(el.dataset.i)] = el.checked; return sheetErneuern(rezeptSheet()); }
+  if (el.id === 'ek-rezept' && UI.einkauf) { UI.einkauf.rezept = el.checked; return sheetErneuern(rezeptSheet()); }
   if (el.dataset?.feld) feldSpeichern(el);
 });
 
@@ -2185,9 +2396,9 @@ const GH = {
     }
   },
   inhalt(p) { return '/contents/' + p.split('/').map(encodeURIComponent).join('/'); },
-  async lesen(p, etag) {
-    const c = this.cfg();
-    const r = await this.anfrage('GET', this.inhalt(p) + '?ref=' + encodeURIComponent(c.branch), { kopf: etag ? { 'If-None-Match': etag } : {} });
+  async lesen(p, etag, c) {
+    c = this.cfg(c);
+    const r = await this.anfrage('GET', this.inhalt(p) + '?ref=' + encodeURIComponent(c.branch), { kopf: etag ? { 'If-None-Match': etag } : {}, c });
     if (r.status === 304) return { status: 304 };
     if (r.status === 404) return { status: 404 };
     if (!r.ok) throw await ghFehler(r);
@@ -2195,17 +2406,17 @@ const GH = {
     let bytes;
     if (j.content && j.encoding === 'base64') bytes = b64zuBytes(j.content);
     else {
-      const roh = await this.anfrage('GET', this.inhalt(p) + '?ref=' + encodeURIComponent(c.branch), { kopf: { Accept: 'application/vnd.github.raw' } });
+      const roh = await this.anfrage('GET', this.inhalt(p) + '?ref=' + encodeURIComponent(c.branch), { kopf: { Accept: 'application/vnd.github.raw' }, c });
       if (!roh.ok) throw await ghFehler(roh);
       bytes = new Uint8Array(await roh.arrayBuffer());
     }
     return { status: 200, sha: j.sha, etag: r.headers.get('ETag'), bytes };
   },
-  async schreiben(p, bytes, sha, nachricht) {
-    const c = this.cfg();
+  async schreiben(p, bytes, sha, nachricht, c) {
+    c = this.cfg(c);
     const body = { message: nachricht, content: bytesZuB64(bytes), branch: c.branch };
     if (sha) body.sha = sha;
-    const r = await this.anfrage('PUT', this.inhalt(p), { body });
+    const r = await this.anfrage('PUT', this.inhalt(p), { body, c });
     if (r.status === 409 || r.status === 422) return { konflikt: true };
     if (!r.ok) throw await ghFehler(r);
     const j = await r.json();
@@ -2415,6 +2626,296 @@ async function fotosLoeschen() {
     S.meta.zuLoeschen = (S.meta.zuLoeschen || []).filter((p) => p !== pfad);
     speichern();
   }
+}
+
+/* ---------- Vorratsplaner ----------
+   Mausi schreibt in die Haushalts-Datei des Vorratsplaners (Repo „vorrat-daten“):
+   nur Einkaufsliste, Artikel und Rezepte, nach denselben Regeln wie die Vorrat-App selbst
+   (jeder Eintrag mit ID und Zeitstempel, die Vorrat-App führt es beim nächsten Sync zusammen).
+   Zyklusdaten landen dort nie. */
+const V_BASIS = { g: ['g', 1], kg: ['g', 1000], ml: ['ml', 1], l: ['ml', 1000] };
+const V_ZAEHL = ['Stk', 'Pkg', 'Dose', 'Becher', 'Glas', 'Flasche', 'Bund', 'Portion'];
+const vBasis = (u) => (V_BASIS[u] ? V_BASIS[u][0] : u);
+const vZuBasis = (q, u) => (V_BASIS[u] ? q * V_BASIS[u][1] : q);
+const vVonBasis = (v, u) => (V_BASIS[u] ? v / V_BASIS[u][1] : v);
+const vPasst = (a, b) => vBasis(a) === vBasis(b);
+const vRund = (n) => Math.round(n * 1000) / 1000;
+const vNorm = (x) => String(x || '').trim().toLowerCase();
+const vStamm = (x) => vNorm(x).replace(/(en|n|e|s)$/, '');
+const vSlug = (x) => String(x).toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const vId = () => (crypto.randomUUID ? crypto.randomUUID() : uid() + uid());
+function vMenge(q, u) {
+  let v = q, e = u;
+  if (u === 'g' && q >= 1000) { v = q / 1000; e = 'kg'; }
+  if (u === 'ml' && q >= 1000) { v = q / 1000; e = 'l'; }
+  return `${(Math.round(v * 100) / 100).toLocaleString('de-AT')} ${e}`;
+}
+
+/* Mausi und der Vorratsplaner laufen unter derselben Adresse (…github.io), teilen sich also den Gerätespeicher.
+   Ist der Vorratsplaner auf diesem Handy eingerichtet, kann Mausi seine Verbindung mitbenutzen. */
+function vorratKonfig() {
+  try {
+    const c = JSON.parse(localStorage.getItem('vorrat.config'));
+    const g = c && c.github;
+    if (!g || !g.token || !g.owner || !g.repo || !Array.isArray(c.households)) return null;
+    return { owner: String(g.owner), repo: String(g.repo), branch: String(g.branch || 'main'), dir: String(g.dir || 'haushalte'), token: String(g.token),
+      haushalte: c.households.filter((h) => h && /^[\w.-]+$/.test(String(h.id))).map((h) => ({ id: String(h.id), name: String(h.name || h.id) })), aktiv: c.active };
+  } catch { return null; }
+}
+const VR = {
+  cfg() {
+    const v = S.config?.vorrat;
+    if (!v) return null;
+    const vk = v.vonVorrat ? vorratKonfig() : null;
+    if (vk) return { owner: vk.owner, repo: vk.repo, branch: vk.branch, dir: vk.dir, token: vk.token };
+    return { owner: v.owner, repo: v.repo, branch: v.branch || 'main', dir: v.dir || 'haushalte', token: v.token || S.config.sync?.token || '' };
+  },
+  verbunden() { const v = S.config?.vorrat; const c = this.cfg(); return !!(v && v.haushalt && c && c.token && c.owner && c.repo); },
+  pfad(id, c) { c = c || this.cfg(); return `${(c.dir || 'haushalte').replace(/^\/+|\/+$/g, '')}/${id || S.config.vorrat.haushalt}.json`; },
+};
+let vorratCache = null, vorratLaedt = null;
+
+function vVorbereiten(vd) {
+  for (const k of ['categories', 'products', 'pantry', 'recipes', 'shopping', 'purchases', 'waste', 'plan']) if (!Array.isArray(vd[k])) vd[k] = [];
+  if (!vd.deleted || typeof vd.deleted !== 'object') vd.deleted = {};
+  return vd;
+}
+function vAufloesen(vd, id) { let n = 0; while (vd.redirects && vd.redirects[id] && n++ < 20) id = vd.redirects[id]; return id; }
+function vProdukt(vd, namen) {
+  const ziele = namen.map(vNorm);
+  const staemme = namen.map(vStamm).filter((x) => x.length >= 4);
+  return vd.products.find((p) => ziele.includes(vNorm(p.name)))
+    || vd.products.find((p) => (p.aliases || []).some((a) => ziele.includes(vNorm(a))))
+    || vd.products.find((p) => staemme.includes(vStamm(p.name)));
+}
+function vKategorie(vd, katId) {
+  if (vd.categories.some((c) => c.id === katId)) return katId;
+  const name = INHALT.kategorien[katId];
+  const nachName = vd.categories.find((c) => vNorm(c.name) === vNorm(name));
+  if (nachName) return nachName.id;
+  return vd.categories.find((c) => c.id === 'cat-sonst')?.id || vd.categories[0]?.id || 'cat-sonst';
+}
+function vVorrat(vd, pid) { return vd.pantry.filter((i) => vAufloesen(vd, i.productId) === pid); }
+function vHabe(vd, pid, einheit) {
+  let q = 0;
+  const anders = [];
+  for (const i of vVorrat(vd, pid)) {
+    if (vPasst(i.unit, einheit)) q += vVonBasis(vZuBasis(i.qty, i.unit), einheit);
+    else anders.push(vMenge(i.qty, i.unit));
+  }
+  return { q: vRund(q), anders };
+}
+function vAufListe(vd, pid, einheit) {
+  return vRund(vd.shopping.filter((x) => !x.checked && vAufloesen(vd, x.productId) === pid && vPasst(x.unit, einheit))
+    .reduce((a, x) => a + vVonBasis(vZuBasis(x.qty, x.unit), einheit), 0));
+}
+
+const vorratSchluessel = () => { const c = VR.cfg(); return c ? [c.owner, c.repo, c.branch, VR.pfad()].join('|') : ''; };
+async function vorratLaden(maxAlter = 120000) {
+  if (!VR.verbunden()) return null;
+  const key = vorratSchluessel();
+  if (vorratCache && vorratCache.key === key && jetzt() - vorratCache.zeit < maxAlter) return vorratCache.daten;
+  if (vorratLaedt && vorratLaedt.key === key) return vorratLaedt;
+  const c = VR.cfg(), pfad = VR.pfad();
+  const versprechen = (async () => {
+    const r = await GH.lesen(pfad, null, c);
+    if (r.status === 404) throw new GhFehler('Diesen Haushalt gibt es im Vorratsplaner nicht (mehr). Verbinde ihn in den Einstellungen neu.');
+    let vd;
+    try { vd = vVorbereiten(jsonAus(r.bytes)); } catch { throw new GhFehler('Die Datei dieses Haushalts lässt sich nicht lesen.'); }
+    if (vorratSchluessel() === key) vorratCache = { key, zeit: jetzt(), daten: vd };
+    return vd;
+  })().finally(() => { if (vorratLaedt === versprechen) vorratLaedt = null; });
+  versprechen.key = key;
+  vorratLaedt = versprechen;
+  return versprechen;
+}
+
+function lmStatus(chip) {
+  const vd = vorratCache && vorratCache.key === vorratSchluessel() ? vorratCache.daten : null;
+  const z = lebensmittelZutat(chip);
+  if (!vd || !z) return '';
+  const p = vProdukt(vd, [z.name, ...z.auch]);
+  if (!p) return '';
+  if (vVorrat(vd, p.id).length) return 'da';
+  if (vd.shopping.some((x) => !x.checked && vAufloesen(vd, x.productId) === p.id)) return 'liste';
+  return '';
+}
+let vorratFehlerZeit = 0;
+function vorratAuffrischen() {
+  if (!VR.verbunden() || vorratLaedt) return;
+  if (vorratCache && vorratCache.key === vorratSchluessel() && jetzt() - vorratCache.zeit < 120000) return;
+  if (jetzt() - vorratFehlerZeit < 60000) return;
+  vorratLaden().then(() => { if (!sheetOffen()) render(); }, () => { vorratFehlerZeit = jetzt(); });
+}
+
+/* Zutaten aus INHALT in ein einheitliches Format bringen */
+function zutatAus(t) { return { name: t[0], menge: t[1], einheit: t[2], kat: t[3], auch: t[4] || [] }; }
+function lebensmittelZutat(chip) {
+  const l = INHALT.lebensmittel[chip];
+  return l ? zutatAus(l) : null;
+}
+
+/* Was fehlt für ein Rezept? (abzüglich Vorrat und dem, was schon auf der Liste steht) */
+function vBedarf(vd, zutaten, faktor) {
+  return zutaten.map((z) => {
+    const p = vd ? vProdukt(vd, [z.name, ...z.auch]) : null;
+    if (z.einheit === 'EL' || z.einheit === 'TL') {
+      const [km, ke] = INHALT.vorratsartikel[z.name] || [1, 'Pkg'];
+      const da = !!(p && vVorrat(vd, p.id).length);
+      const gelistet = !!(p && vd.shopping.some((x) => !x.checked && vAufloesen(vd, x.productId) === p.id));
+      return { ...z, p, brauche: `${z.menge * faktor} ${z.einheit}`, kaufen: { menge: km, einheit: ke }, status: da ? 'da' : gelistet ? 'liste' : 'fehlt', vorschlag: !da && !gelistet };
+    }
+    const brauche = vRund(z.menge * faktor);
+    const habe = p ? vHabe(vd, p.id, z.einheit) : { q: 0, anders: [] };
+    const liste = p ? vAufListe(vd, p.id, z.einheit) : 0;
+    const auf = (x) => (V_ZAEHL.includes(z.einheit) && x > 0 ? Math.ceil(x - 0.001) : x);
+    const kauf = auf(Math.max(0, vRund(brauche - habe.q - liste)));
+    let status = 'fehlt';
+    if (kauf === 0) status = habe.q >= brauche ? 'da' : 'liste';
+    else if (habe.anders.length) status = 'anders';
+    else if (habe.q > 0 || liste > 0) status = 'teilweise';
+    return { ...z, p, brauche: vMenge(brauche, z.einheit), habe, liste, kaufen: { menge: kauf || auf(brauche), einheit: z.einheit }, status, vorschlag: kauf > 0 && status !== 'anders' };
+  });
+}
+
+/* Auf die Einkaufsliste des Vorratsplaners schreiben (mit Konfliktschutz) */
+async function vEintragen(auswahl, rezept) {
+  const c = VR.cfg();
+  const pfad = VR.pfad();
+  for (let versuch = 0; versuch < 4; versuch++) {
+    const r = await GH.lesen(pfad, null, c);
+    if (r.status === 404) throw new GhFehler('Diesen Haushalt gibt es im Vorratsplaner nicht mehr.');
+    const vd = vVorbereiten(jsonAus(r.bytes));
+    const t = jetzt();
+    const produktFuer = (z, einheit) => {
+      let p = vProdukt(vd, [z.name, ...(z.auch || [])]);
+      if (!p) {
+        p = { id: vId(), name: z.name, categoryId: vKategorie(vd, z.kat), unit: einheit, updatedAt: t };
+        vd.products.push(p);
+      }
+      return p;
+    };
+    let rid = null;
+    if (rezept) {
+      rid = 'r-mausi-' + vSlug(rezept.name);
+      // Esslöffel-Zutaten speichert der Vorratsplaner als „nach Bedarf“ (Menge 0): er kauft sie nur, wenn keine daheim ist
+      const zutaten = rezept.zutaten.map(zutatAus).map((z) => {
+        const loeffel = z.einheit === 'EL' || z.einheit === 'TL';
+        const einheit = loeffel ? (INHALT.vorratsartikel[z.name] || [1, 'Pkg'])[1] : z.einheit;
+        return { productId: produktFuer(z, einheit).id, qty: loeffel ? 0 : z.menge, unit: einheit };
+      });
+      let rec = vd.recipes.find((x) => x.id === rid);
+      if (!rec) { rec = { id: rid }; vd.recipes.push(rec); }
+      Object.assign(rec, { name: rezept.name, emoji: rezept.emoji || '🍽', servings: rezept.portionen || 2, ingredients: zutaten, notes: rezept.zubereitung || '', links: rec.links || [], updatedAt: t });
+      delete vd.deleted[rid];
+    }
+    for (const a of auswahl) {
+      const p = produktFuer(a, a.kaufen.einheit);
+      const ex = vd.shopping.find((x) => !x.checked && vAufloesen(vd, x.productId) === p.id && vPasst(x.unit, a.kaufen.einheit));
+      if (ex) {
+        ex.qty = vRund(ex.qty + vVonBasis(vZuBasis(a.kaufen.menge, a.kaufen.einheit), ex.unit));
+        if (rid) ex.recipeIds = [...new Set([...(ex.recipeIds || []), rid])];
+        ex.updatedAt = t;
+      } else {
+        vd.shopping.push({ id: vId(), productId: p.id, qty: a.kaufen.menge, unit: a.kaufen.einheit, checked: false, recipeIds: rid ? [rid] : [], createdAt: t, updatedAt: t });
+      }
+    }
+    const w = await GH.schreiben(pfad, textZuBytes(JSON.stringify(vd, null, 1)), r.sha, 'Mausi: Einkaufsliste ergänzt', c);
+    if (w.konflikt) { await new Promise((ok) => setTimeout(ok, 700 * (versuch + 1))); continue; }
+    vorratCache = { key: vorratSchluessel(), zeit: jetzt(), daten: vd };
+    return;
+  }
+  throw new GhFehler('Der Vorratsplaner hat gerade gleichzeitig gespeichert. Versuch es gleich noch einmal.');
+}
+
+function sheetErneuern(html) {
+  const k = $('.sheet-karte');
+  const oben = k ? k.scrollTop : 0;
+  $('#sheet-inhalt').innerHTML = html;
+  if (k) k.scrollTop = oben;
+}
+function einkaufZeilen() {
+  const ek = UI.einkauf;
+  const r = INHALT.rezepte[ek.name];
+  return vBedarf(ek.vd, r.zutaten.map(zutatAus), ek.portionen / (r.portionen || 2));
+}
+function rezeptSheet() {
+  const ek = UI.einkauf;
+  const r = INHALT.rezepte[ek.name];
+  const g = Object.values(INHALT.phasen).flatMap((p) => p.gerichte).find((x) => x.name === ek.name);
+  const vr = VR.verbunden();
+  const faktor = ek.portionen / (r.portionen || 2);
+  const schritte = String(r.zubereitung || '').split('\n').map((x) => x.replace(/^\d+\.\s*/, '').trim()).filter(Boolean);
+  let zutatenHtml;
+  if (vr && ek.vd) zutatenHtml = einkaufSheetInhalt();
+  else {
+    zutatenHtml = `<ul class="einkauf-liste">${r.zutaten.map(zutatAus).map((z) => `<li><span class="ek-name">${esc(z.name)} <small>${esc(vMenge(vRund(z.menge * faktor), z.einheit))}</small></span></li>`).join('')}</ul>
+      ${vr ? `<p class="klein-text" role="status">${ek.fehler ? '' : 'Schaue im Vorrat nach …'}</p><p class="fehler" role="alert">${esc(ek.fehler || '')}</p>
+        ${ek.fehler ? '<button class="knopf zweit" data-action="ek-neu-laden">Nochmal versuchen</button>' : ''}`
+      : `<p class="hinweis-box">Mit dem Vorratsplaner verbunden, kommen die Zutaten mit einem Tipp auf eure Einkaufsliste, und Mausi zieht ab, was schon daheim ist.<br><button class="link" data-action="vr-einrichten">Vorratsplaner verbinden</button></p>`}`;
+  }
+  return `<h2>${esc(r.emoji)} ${esc(ek.name)}</h2>
+    ${g ? `<p class="leise">${esc(g.text)}</p>` : ''}
+    <div class="portionen">
+      <span>Portionen</span>
+      <button class="rund" data-action="ek-portionen" data-schritt="-1" aria-label="Weniger Portionen" ${ek.portionen <= 1 ? 'disabled' : ''}>−</button>
+      <strong aria-live="polite">${ek.portionen}</strong>
+      <button class="rund" data-action="ek-portionen" data-schritt="1" aria-label="Mehr Portionen" ${ek.portionen >= 12 ? 'disabled' : ''}>+</button>
+    </div>
+    <h3 class="unter-titel">Zutaten</h3>
+    ${zutatenHtml}
+    <h3 class="unter-titel">So geht's</h3>
+    <ol class="zubereitung">${schritte.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+    <p class="klein-text">Salz, Pfeffer und Öl zum Anbraten stehen nicht auf der Liste.</p>`;
+}
+async function einkaufLaden(maxAlter = 15000) {
+  const ek = UI.einkauf;
+  try {
+    ek.vd = await vorratLaden(maxAlter);
+    ek.fehler = '';
+  } catch (e) {
+    ek.fehler = e.message || 'Der Vorratsplaner ist gerade nicht erreichbar.';
+  }
+  ek.wahl = null;
+  if (UI.einkauf === ek && sheetOffen() && $('#sheet').dataset.art === 'rezept') sheetErneuern(rezeptSheet());
+}
+
+const V_STATUS = {
+  da: 'Hast du da', liste: 'Steht schon auf der Liste', teilweise: 'Ein Teil ist da', fehlt: 'Fehlt', anders: 'Da, aber in anderer Einheit',
+};
+function einkaufSheetInhalt() {
+  const ek = UI.einkauf;
+  const zeilen = einkaufZeilen();
+  if (!ek.wahl) ek.wahl = zeilen.map((z) => z.vorschlag);
+  const anzahl = ek.wahl.filter(Boolean).length;
+  const vk = vorratKonfig();
+  return `<ul class="einkauf-liste mit-wahl">${zeilen.map((z, i) => `<li class="ek-${z.status}">
+      <label>
+        <input type="checkbox" data-feld="ek-wahl" data-i="${i}" ${ek.wahl[i] ? 'checked' : ''}>
+        <span class="ek-name">${esc(z.name)} <small>${esc(z.brauche)}</small></span>
+        <span class="ek-status">${esc(V_STATUS[z.status])}${z.status === 'teilweise' && z.habe ? ` (${esc(vMenge(z.habe.q, z.einheit))})` : ''}${z.status === 'anders' ? ` (${esc(z.habe.anders.join(', '))})` : ''}${ek.wahl[i] ? `<br>kaufen: ${esc(vMenge(z.kaufen.menge || 1, z.kaufen.einheit))}` : ''}</span>
+      </label>
+    </li>`).join('')}</ul>
+    <label class="schalter"><span><strong>Rezept im Vorratsplaner speichern</strong><small>Dann kannst du dort später „Gekocht“ antippen.</small></span><input type="checkbox" role="switch" id="ek-rezept" ${ek.rezept !== false ? 'checked' : ''}></label>
+    <p class="fehler" role="alert" id="ek-fehler">${esc(ek.schreibFehler || '')}</p>
+    <button class="knopf breit" data-action="ek-ausfuehren" ${(anzahl || ek.rezept !== false) && !ek.laeuft ? '' : 'disabled'}>${ek.laeuft ? 'Wird eingetragen …' : anzahl ? `${anzahl === 1 ? '1 Sache' : anzahl + ' Sachen'} auf die Einkaufsliste` : 'Nur das Rezept speichern'}</button>
+    <p class="klein-text">Haushalt „${esc(S.config.vorrat.haushaltName || S.config.vorrat.haushalt)}“ im Vorratsplaner.${vk ? ` <a href="${esc(location.origin)}/Vorrat/">Zum Vorratsplaner</a>` : ''}</p>`;
+}
+function lmSheetInhalt() {
+  const lm = UI.lm;
+  const z = lebensmittelZutat(lm.chip);
+  const p = lm.vd ? vProdukt(lm.vd, [z.name, ...z.auch]) : null;
+  const menge = lm.menge != null ? lm.menge : String(z.menge).replace('.', ',');
+  const habe = p ? vVorrat(lm.vd, p.id).map((i) => vMenge(i.qty, i.unit)) : [];
+  const liste = p ? lm.vd.shopping.filter((x) => !x.checked && vAufloesen(lm.vd, x.productId) === p.id).map((x) => vMenge(x.qty, x.unit)) : [];
+  return `<h2>${esc(z.name)}</h2>
+    <p>${!lm.vd ? (lm.ladeFehler ? esc(lm.ladeFehler) : 'Schaue im Vorrat nach …') : habe.length ? `Im Vorrat: ${esc(habe.join(', '))}` : 'Nichts davon im Vorrat.'}${liste.length ? `<br>Auf der Liste: ${esc(liste.join(', '))}` : ''}</p>
+    <div class="zwei-felder">
+      <label class="feld"><span>Menge</span><input type="text" inputmode="decimal" id="lm-menge" autocomplete="off" value="${esc(menge)}"></label>
+      <label class="feld"><span>Einheit</span><input type="text" value="${esc(z.einheit)}" disabled></label>
+    </div>
+    <p class="fehler" role="alert" id="ek-fehler">${esc(lm.fehler || '')}</p>
+    <button class="knopf breit" data-action="lm-ausfuehren" ${lm.laeuft ? 'disabled' : ''}>${lm.laeuft ? 'Wird eingetragen …' : 'Auf die Einkaufsliste'}</button>`;
 }
 
 /* ---------- Toast ---------- */

@@ -482,3 +482,47 @@ details.manuell summary { cursor: pointer; color: var(--ink-2); padding: 6px 0; 
 @media (min-width: 600px) {
   main { padding: 0 28px; }
 }
+
+/* Einkauf / Vorratsplaner */
+.gericht-knopf {
+  justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px 6px 10px;
+  font-size: 14px; font-weight: 600; color: var(--ink);
+}
+.gericht-knopf:hover { border-color: var(--ink-2); }
+.gericht-knopf svg { font-size: 18px; }
+.chip.kaufbar { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.chip.kaufbar.da { border-color: var(--c-follikel); }
+.chip.kaufbar.da span { color: var(--c-follikel); font-weight: 700; }
+.chip.kaufbar.liste { border-style: dashed; }
+.chip.still { background: transparent; color: var(--ink-2); cursor: default; }
+.mini-wagen svg { font-size: 14px; vertical-align: -2px; }
+.vr-hinweis { margin: -4px 0 18px; }
+.portionen { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; }
+.portionen > span { color: var(--ink-2); font-size: 14px; margin-right: auto; }
+.portionen strong { min-width: 2ch; text-align: center; font-size: 18px; }
+.portionen .rund:disabled { opacity: .35; cursor: default; }
+.unter-titel { font-size: 15px; font-weight: 650; margin: 18px 0 4px; }
+.einkauf-liste { list-style: none; padding: 0; margin: 0 0 8px; border-top: 1px solid var(--line); }
+.einkauf-liste li { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.einkauf-liste label { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; cursor: pointer; }
+.einkauf-liste input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
+.ek-name small { color: var(--ink-2); font-size: 13px; margin-left: 4px; white-space: nowrap; }
+.ek-status { font-size: 13px; color: var(--ink-2); text-align: right; line-height: 1.35; }
+.ek-da .ek-status { color: var(--c-follikel); }
+.ek-fehlt .ek-status { color: var(--c-periode); }
+.ek-anders .ek-status { color: var(--c-eisprung); }
+.zubereitung { padding-left: 22px; margin: 6px 0 10px; }
+.zubereitung li { margin: 6px 0; }
+.knopf.breit { width: 100%; justify-content: center; margin-top: 8px; }
+.knopf:disabled { opacity: .55; cursor: default; }
+.vr-liste { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.vr-hand { margin-top: 10px; }
+.vr-hand summary { cursor: pointer; color: var(--ink-2); padding: 6px 0; }
+@media (max-width: 360px) {
+  .einkauf-liste label { grid-template-columns: auto 1fr; }
+  .ek-status { grid-column: 2; text-align: left; }
+}
+.lm-zeile { margin: 6px 0; }
+.lm-zeile > span { display: block; font-size: 13px; color: var(--ink-2); }
+.lm-zeile .chips { margin: 4px 0 8px; }

@@ -21,8 +21,14 @@ Die App läuft im Browser auf jedem Handy, lässt sich auf den Home-Bildschirm l
 **Für ihn**
 - Wo sie im Zyklus ist, wie es ihr wahrscheinlich geht, ihre Wünsche und (wenn sie es freigibt) ihre Einträge
 - „Was du heute tun kannst“: Tipps passend zu Phase, Beschwerden und Wünschen, viele mit Studie
-- Was er für sie kochen kann
+- Was er für sie kochen kann, mit Zutaten, Mengen und Zubereitung
 - Fotos und Grüße schicken, mit „gelesen“ und Herz
+
+**Mit dem Vorratsplaner**
+- Jedes Gericht hat Zutaten mit Mengen (für 2 Portionen, umstellbar) und die Zubereitung
+- „Zutaten auf die Einkaufsliste“: Mausi schaut im Vorratsplaner nach, was daheim ist oder schon auf der Liste steht, und setzt nur den Rest auf die Einkaufsliste
+- Das Gericht wird dort als Rezept gespeichert, damit „Gekocht“ den Vorrat abzieht
+- Lebensmittel (Linsen, Kürbiskerne, Lachs …) mit einem Tipp auf die Liste, ✓ zeigt, was schon daheim ist
 
 ## Einrichten
 
@@ -68,6 +74,16 @@ Jeder Token kann nur das Daten-Repo lesen und schreiben. Geht ein Handy verloren
 4. Sie trägt ihre letzte Periode ein und entscheidet, was er sehen darf.
 
 Der Code enthält den Token. Zeig ihn deshalb nur direkt von Handy zu Handy und schick ihn nicht herum.
+
+## Mit dem Vorratsplaner verbinden
+
+Mausi schreibt in die Haushalts-Datei des Vorratsplaners (`vorrat-daten/haushalte/<haushalt>.json`), nach denselben Regeln wie der Vorratsplaner selbst: neue Einträge bekommen eine eigene ID und einen Zeitstempel, ändert jemand gleichzeitig etwas, liest Mausi die Datei neu und versucht es nochmal. Der Vorratsplaner übernimmt die Sachen beim nächsten Synchronisieren (beim Öffnen).
+
+Mausi schreibt dort nur Artikel, Einkaufsliste und Rezepte hinein, **nichts über den Zyklus**. Auch die Commit-Nachricht lautet nur „Mausi: Einkaufsliste ergänzt“.
+
+- **Auf dem Handy, auf dem der Vorratsplaner schon läuft:** Beide Apps liegen unter derselben Adresse (`…github.io`). Mausi erkennt den Vorratsplaner deshalb von selbst und nutzt seine Verbindung. In Mausi: Einstellungen → Vorratsplaner → Haushalt antippen. Fertig.
+  (Auf dem iPhone haben Apps auf dem Home-Bildschirm manchmal getrennte Speicher. Dann den zweiten Weg nehmen.)
+- **Sonst:** Einstellungen → Vorratsplaner → „Verbindung eintragen“: Repo `DEINNAME/vorrat-daten`, Ordner `haushalte`, Branch `main`, dazu ein Token mit Zugriff auf `vorrat-daten` (Contents: Read and write). Den bestehenden Vorrat-Token kann man nehmen, oder man erweitert den Mausi-Token unter GitHub → Settings → Developer settings → Fine-grained tokens um das Repo `vorrat-daten`. Dann „Haushalte suchen“ und den Haushalt antippen.
 
 ## Wie die Vorhersage funktioniert
 
