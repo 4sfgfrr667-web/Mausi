@@ -1,0 +1,415 @@
+/* Inhalte der App: Phasen, Ernährung, Studien, Tipps.
+   Alle Studien wurden über ihre DOI geprüft (Crossref, Dezember 2026).
+   Richtwerte: DGE/ÖGE-Referenzwerte für die Nährstoffzufuhr (Stand 2024),
+   Frauen 25 bis unter 51 Jahre mit Menstruation. */
+'use strict';
+
+const INHALT = {};
+
+INHALT.staerke = {
+  gut: { label: 'Gut belegt', text: 'Große Studien oder Übersichtsarbeiten kommen zum selben Ergebnis.' },
+  mittel: { label: 'Einige Studien', text: 'Mehrere Studien zeigen einen Effekt, aber die Qualität ist gemischt.' },
+  hinweis: { label: 'Erste Hinweise', text: 'Kleine oder einzelne Studien. Probieren schadet nicht, sicher ist es nicht.' },
+};
+
+INHALT.studien = {
+  bull2019: { kurz: 'Bull u. a. 2019', titel: 'Real-world menstrual cycle characteristics of more than 600,000 menstrual cycles', journal: 'npj Digital Medicine', doi: '10.1038/s41746-019-0152-7' },
+  wilcox1995: { kurz: 'Wilcox u. a. 1995', titel: 'Timing of sexual intercourse in relation to ovulation', journal: 'New England Journal of Medicine', doi: '10.1056/NEJM199512073332301' },
+  wilcox2004: { kurz: 'Wilcox u. a. 2004', titel: 'On the frequency of intercourse around ovulation: evidence for biological influences', journal: 'Human Reproduction', doi: '10.1093/humrep/deh305' },
+  roney2013: { kurz: 'Roney & Simmons 2013', titel: 'Hormonal predictors of sexual motivation in natural menstrual cycles', journal: 'Hormones and Behavior', doi: '10.1016/j.yhbeh.2013.02.013' },
+  bullivant2004: { kurz: 'Bullivant u. a. 2004', titel: "Women's sexual experience during the menstrual cycle", journal: 'Journal of Sex Research', doi: '10.1080/00224490409552216' },
+  romans2012: { kurz: 'Romans u. a. 2012', titel: 'Mood and the menstrual cycle: a review of prospective data studies', journal: 'Gender Medicine', doi: '10.1016/j.genm.2012.07.003' },
+  armour2019: { kurz: 'Armour u. a. 2019 (Cochrane)', titel: 'Exercise for dysmenorrhoea', journal: 'Cochrane Database of Systematic Reviews', doi: '10.1002/14651858.CD004142.pub4' },
+  armour2019b: { kurz: 'Armour u. a. 2019', titel: 'The effectiveness of self-care and lifestyle interventions in primary dysmenorrhea', journal: 'BMC Complementary and Alternative Medicine', doi: '10.1186/s12906-019-2433-8' },
+  yuan2026: { kurz: 'Yuan u. a. 2026', titel: 'Heat therapy for primary dysmenorrhea: a systematic review and meta-analysis', journal: 'Frontiers in Medicine', doi: '10.3389/fmed.2025.1730505' },
+  jo2018: { kurz: 'Jo & Lee 2018', titel: 'Heat therapy for primary dysmenorrhea: a systematic review and meta-analysis', journal: 'Scientific Reports', doi: '10.1038/s41598-018-34303-z' },
+  daily2015: { kurz: 'Daily u. a. 2015', titel: 'Efficacy of ginger for alleviating the symptoms of primary dysmenorrhea', journal: 'Pain Medicine', doi: '10.1111/pme.12853' },
+  rahbar2012: { kurz: 'Rahbar u. a. 2012', titel: 'Effect of omega-3 fatty acids on intensity of primary dysmenorrhea', journal: 'International Journal of Gynecology & Obstetrics', doi: '10.1016/j.ijgo.2011.11.019' },
+  pasricha2021: { kurz: 'Pasricha u. a. 2021', titel: 'Iron deficiency', journal: 'The Lancet', doi: '10.1016/S0140-6736(20)32594-0' },
+  lynch1980: { kurz: 'Lynch & Cook 1980', titel: 'Interaction of vitamin C and iron', journal: 'Annals of the New York Academy of Sciences', doi: '10.1111/j.1749-6632.1980.tb21325.x' },
+  vaucher2012: { kurz: 'Vaucher u. a. 2012', titel: 'Effect of iron supplementation on fatigue in nonanemic menstruating women with low ferritin', journal: 'CMAJ', doi: '10.1503/cmaj.110950' },
+  thysjacobs1998: { kurz: 'Thys-Jacobs u. a. 1998', titel: 'Calcium carbonate and the premenstrual syndrome', journal: 'American Journal of Obstetrics and Gynecology', doi: '10.1016/S0002-9378(98)70377-1' },
+  bertone2005: { kurz: 'Bertone-Johnson u. a. 2005', titel: 'Calcium and vitamin D intake and risk of incident premenstrual syndrome', journal: 'Archives of Internal Medicine', doi: '10.1001/archinte.165.11.1246' },
+  wyatt1999: { kurz: 'Wyatt u. a. 1999', titel: 'Efficacy of vitamin B-6 in the treatment of premenstrual syndrome', journal: 'BMJ', doi: '10.1136/bmj.318.7195.1375' },
+  walker1998: { kurz: 'Walker u. a. 1998', titel: 'Magnesium supplementation alleviates premenstrual symptoms of fluid retention', journal: "Journal of Women's Health", doi: '10.1089/jwh.1998.7.1157' },
+  pearce2020: { kurz: 'Pearce u. a. 2020', titel: 'Exercise for premenstrual syndrome: a systematic review and meta-analysis', journal: 'BJGP Open', doi: '10.3399/bjgpopen20X101032' },
+  davidsen2007: { kurz: 'Davidsen u. a. 2007', titel: 'Impact of the menstrual cycle on determinants of energy balance', journal: 'International Journal of Obesity', doi: '10.1038/sj.ijo.0803699' },
+  bakerlee2018: { kurz: 'Baker & Lee 2018', titel: 'Menstrual cycle effects on sleep', journal: 'Sleep Medicine Clinics', doi: '10.1016/j.jsmc.2018.04.002' },
+  baker2007: { kurz: 'Baker & Driver 2007', titel: 'Circadian rhythms, sleep, and the menstrual cycle', journal: 'Sleep Medicine', doi: '10.1016/j.sleep.2006.09.011' },
+  white2011: { kurz: 'White u. a. 2011', titel: 'Fluid retention over the menstrual cycle: 1-year data from the Prospective Ovulation Cohort', journal: 'Obstetrics and Gynecology International', doi: '10.1155/2011/138451' },
+  mcnulty2020: { kurz: 'McNulty u. a. 2020', titel: 'The effects of menstrual cycle phase on exercise performance in eumenorrheic women', journal: 'Sports Medicine', doi: '10.1007/s40279-020-01319-3' },
+  master2009: { kurz: 'Master u. a. 2009', titel: "A picture's worth: partner photographs reduce experimentally induced pain", journal: 'Psychological Science', doi: '10.1111/j.1467-9280.2009.02444.x' },
+  goldstein2018: { kurz: 'Goldstein u. a. 2018', titel: 'Brain-to-brain coupling during handholding is associated with pain reduction', journal: 'PNAS', doi: '10.1073/pnas.1703643115' },
+  coan2006: { kurz: 'Coan u. a. 2006', titel: 'Lending a hand: social regulation of the neural response to threat', journal: 'Psychological Science', doi: '10.1111/j.1467-9280.2006.01832.x' },
+  ussher2017: { kurz: 'Ussher & Perz 2017', titel: 'Evaluation of the relative efficacy of a couple cognitive-behaviour therapy for premenstrual disorders', journal: 'PLOS ONE', doi: '10.1371/journal.pone.0175068' },
+};
+
+/* Nährstoffe mit Referenzwerten pro Tag */
+INHALT.naehrstoffe = {
+  eisen: {
+    name: 'Eisen', wert: '16 mg',
+    warum: 'Mit jeder Periode verlierst du Eisen. Das ist der häufigste Grund für Eisenmangel bei Frauen, und der macht müde.',
+    quellen: ['Linsen', 'Kichererbsen', 'Haferflocken', 'Kürbiskerne', 'Hirse', 'Spinat', 'Rindfleisch'],
+    tipp: 'Kombiniere es mit Vitamin C, z. B. Paprika oder ein Glas Orangensaft. Kaffee und schwarzen Tee lieber eine Stunde Abstand zum Essen.',
+    studien: ['pasricha2021', 'lynch1980'],
+  },
+  vitc: {
+    name: 'Vitamin C', wert: '95 mg',
+    warum: 'Hilft dem Körper, Eisen aus Pflanzen aufzunehmen.',
+    quellen: ['Paprika', 'Brokkoli', 'Kiwi', 'Orangen', 'Beeren', 'Rosenkohl'],
+    studien: ['lynch1980'],
+  },
+  magnesium: {
+    name: 'Magnesium', wert: '300 mg',
+    warum: 'Wichtig für Muskeln und Nerven. In einer kleinen Studie linderte es Wassereinlagerungen vor der Periode.',
+    quellen: ['Kürbiskerne', 'Haferflocken', 'Vollkornbrot', 'Mandeln', 'Cashews', 'Bohnen', 'Zartbitterschokolade'],
+    studien: ['walker1998'],
+  },
+  calcium: {
+    name: 'Calcium', wert: '1000 mg',
+    warum: 'Frauen, die viel Calcium bekommen, haben seltener und schwächer PMS. Am besten aus Lebensmitteln.',
+    quellen: ['Joghurt', 'Käse', 'Milch', 'Calciumreiches Mineralwasser', 'Grünkohl', 'Brokkoli', 'Sesam', 'Angereicherte Haferdrinks'],
+    studien: ['thysjacobs1998', 'bertone2005'],
+  },
+  vitd: {
+    name: 'Vitamin D', wert: '20 µg',
+    warum: 'Arbeitet mit Calcium zusammen. Im Winter bildet der Körper in Deutschland kaum eigenes.',
+    quellen: ['Hering', 'Lachs', 'Makrele', 'Eier', 'Pilze', 'Tageslicht'],
+    tipp: 'Der Wert gilt, wenn der Körper selbst nichts bildet, also vor allem von Oktober bis März.',
+    studien: ['bertone2005'],
+  },
+  b6: {
+    name: 'Vitamin B6', wert: '1,4 mg',
+    warum: 'Studien deuten darauf hin, dass B6 PMS-Stimmungstiefs lindern kann. Aus Lebensmitteln ist das unbedenklich.',
+    quellen: ['Kichererbsen', 'Lachs', 'Hähnchen', 'Kartoffeln', 'Bananen', 'Walnüsse', 'Vollkorn'],
+    tipp: 'Hochdosierte B6-Tabletten nur nach Rücksprache mit der Ärztin: Zu viel über längere Zeit kann Nerven schädigen.',
+    studien: ['wyatt1999'],
+  },
+  folat: {
+    name: 'Folat', wert: '300 µg',
+    warum: 'Wichtig für Zellteilung und Blutbildung. Wenn eine Schwangerschaft möglich ist, empfehlen Ärzte zusätzlich 400 µg Folsäure.',
+    quellen: ['Feldsalat', 'Spinat', 'Brokkoli', 'Linsen', 'Kichererbsen', 'Vollkorn', 'Orangen'],
+    studien: [],
+  },
+  omega3: {
+    name: 'Omega-3-Fette', wert: 'kein fester Wert',
+    warum: 'Wirken entzündungshemmend. Eine kleine Studie fand weniger starke Regelschmerzen.',
+    quellen: ['Lachs', 'Hering', 'Makrele', 'Leinöl', 'Walnüsse', 'Chiasamen', 'Rapsöl'],
+    studien: ['rahbar2012'],
+  },
+  ballaststoffe: {
+    name: 'Ballaststoffe', wert: '30 g',
+    warum: 'Halten lange satt und den Blutzucker ruhig. Das hilft, wenn der Hunger in der zweiten Zyklushälfte steigt.',
+    quellen: ['Haferflocken', 'Vollkornbrot', 'Linsen', 'Bohnen', 'Gemüse', 'Beeren', 'Leinsamen'],
+    studien: ['davidsen2007'],
+  },
+};
+
+INHALT.ehrlich = 'Dein Bedarf an Vitaminen ändert sich über den Zyklus kaum. Was sich ändert: Bei der Periode verlierst du Eisen, nach dem Eisprung steigt der Hunger, und ein paar Nährstoffe können Beschwerden lindern. Deshalb zeigt dir die App, was gerade besonders gut passt.';
+
+/* Phasen. Reihenfolge im Zyklus. */
+INHALT.phasen = {
+  periode: {
+    name: 'Periode', farbe: 'var(--c-periode)',
+    kurz: 'Die Gebärmutterschleimhaut wird abgestoßen. Die Hormone sind am niedrigsten.',
+    koerper: 'Östrogen und Progesteron sind jetzt niedrig. Viele haben an den ersten beiden Tagen Krämpfe, Rückenschmerzen oder sind müde. Ab Tag 3 wird es meist besser.',
+    gefuehlSie: 'Wahrscheinlich brauchst du mehr Ruhe als sonst. Die ersten zwei Tage sind oft die anstrengendsten, danach kommt die Energie langsam zurück.',
+    gefuehlEr: 'Wahrscheinlich braucht {name} gerade mehr Ruhe. Die ersten zwei Tage sind oft die anstrengendsten, danach geht es meist bergauf.',
+    lustEr: 'Sehr unterschiedlich: Manche haben während der Periode mehr Lust, viele weniger. Frag sie, statt zu raten.',
+    essen: ['eisen', 'vitc', 'omega3', 'magnesium'],
+    essenText: 'Jetzt zählt vor allem Eisen, weil du es mit dem Blut verlierst. Dazu Vitamin C, damit es gut aufgenommen wird. Warmes Essen und Ingwertee tun vielen gut.',
+    gerichte: [
+      { name: 'Linsen-Dal mit Spinat', text: 'Rote Linsen, Spinat, Kokosmilch, Ingwer. Zum Schluss ein Spritzer Zitrone für das Vitamin C.', tags: ['eisen', 'vitc'] },
+      { name: 'Haferflocken mit Kürbiskernen', text: 'Mit Beeren und einer halben Orange. Eisen, Magnesium und Vitamin C in einer Schüssel.', tags: ['eisen', 'magnesium', 'vitc'] },
+      { name: 'Lachs mit Ofengemüse', text: 'Paprika, Brokkoli und Kartoffeln vom Blech. Omega-3 plus Vitamin C.', tags: ['omega3', 'vitc'] },
+      { name: 'Frischer Ingwertee', text: 'Ein daumengroßes Stück Ingwer in Scheiben, 10 Minuten ziehen lassen, etwas Honig.', tags: [] },
+    ],
+    fuerSie: [
+      { titel: 'Wärme auf den Bauch', text: 'Wärmflasche oder Wärmepflaster lindern Regelschmerzen nachweislich, ähnlich gut wie Schmerzmittel und ohne deren Nebenwirkungen.', studien: ['yuan2026', 'jo2018'] },
+      { titel: 'Sanft bewegen', text: 'Ein Spaziergang oder ruhiges Yoga. Wer über den ganzen Monat regelmäßig Sport macht, hat im Schnitt deutlich weniger Regelschmerzen.', studien: ['armour2019'] },
+      { titel: 'Ingwer probieren', text: 'In Studien half Ingwerpulver (750–2000 mg am Tag) in den ersten 3–4 Tagen gegen Schmerzen. Ingwertee ist ein guter Anfang.', studien: ['daily2015'] },
+      { titel: 'Immer müde? Eisen prüfen lassen', text: 'Bei Frauen mit niedrigem Ferritin (unter 50 µg/l) halbierte eine Eisenkur die Müdigkeit fast. Lass das beim Arzt messen, statt auf Verdacht Tabletten zu nehmen.', studien: ['vaucher2012'] },
+      { titel: 'Wenn nichts hilft', text: 'Schmerzmittel wie Ibuprofen wirken gut gegen Regelschmerzen. Schmerzen, die dich trotzdem lahmlegen, sind nicht normal: Sprich mit deiner Frauenärztin, z. B. wegen Endometriose.' },
+    ],
+    fuerIhn: [
+      { titel: 'Wärmflasche bringen', text: 'Wärme auf dem Bauch lindert Krämpfe ähnlich gut wie Schmerzmittel. Mach sie warm, bevor sie fragt.', studien: ['yuan2026'] },
+      { titel: 'Hand halten', text: 'Wenn Paare Händchen halten, während sie Schmerzen hat, synchronisieren sich ihre Gehirnwellen, und der Schmerz wird schwächer. Je mehr Mitgefühl er hat, desto stärker der Effekt.', studien: ['goldstein2018'] },
+      { titel: 'Koch was Eisenreiches', text: 'Linsen-Dal, Chili con Carne oder Haferflocken mit Kürbiskernen. Dazu Paprika oder Orangensaft fürs Vitamin C.', studien: ['pasricha2021'] },
+      { titel: 'Alltag abnehmen', text: 'Einkaufen, Abwasch, Wäsche: Alles, was sie heute nicht machen muss, hilft.' },
+      { titel: 'Pläne locker halten', text: 'Couch, Serie, Decke statt großem Programm. Frag einfach: „Was brauchst du gerade?“' },
+      { titel: 'Ein Foto von dir schicken', text: 'In einem Experiment spürten Frauen weniger Schmerz, wenn sie ein Foto ihres Partners ansahen, sogar etwas weniger als beim Händchenhalten.', studien: ['master2009'] },
+    ],
+  },
+  follikel: {
+    name: 'Follikelphase', farbe: 'var(--c-follikel)',
+    kurz: 'Östrogen steigt, ein Eibläschen reift heran.',
+    koerper: 'Nach der Periode steigt das Östrogen. Die Gebärmutterschleimhaut baut sich neu auf und im Eierstock reift ein Eibläschen. Diese Phase ist die, deren Länge am stärksten schwankt.',
+    gefuehlSie: 'Bei vielen kommen jetzt Energie und gute Laune zurück. Ein guter Zeitpunkt für Neues, für Sport und für Pläne.',
+    gefuehlEr: 'Bei vielen kommen jetzt Energie und gute Laune zurück. Gut möglich, dass {name} Lust auf Unternehmungen hat.',
+    lustEr: 'Die Lust steigt meist langsam an, je näher der Eisprung kommt.',
+    essen: ['folat', 'eisen', 'vitc', 'ballaststoffe'],
+    essenText: 'Hier gibt es keinen besonderen Mehrbedarf. Iss bunt und abwechslungsreich und füll die Eisenspeicher nach der Periode wieder auf.',
+    gerichte: [
+      { name: 'Bowl mit Quinoa und Kichererbsen', text: 'Feldsalat, geröstete Kichererbsen, Paprika, Tahini-Zitronen-Soße.', tags: ['folat', 'eisen', 'vitc'] },
+      { name: 'Rührei mit Spinat', text: 'Auf Vollkornbrot, dazu ein paar Cherrytomaten.', tags: ['folat', 'ballaststoffe'] },
+      { name: 'Gemüsepfanne mit Tofu', text: 'Brokkoli, Paprika, Zuckerschoten, Sesam, dazu Vollkornreis.', tags: ['vitc', 'eisen', 'ballaststoffe'] },
+    ],
+    fuerSie: [
+      { titel: 'Trainiere nach Gefühl', text: 'Eine große Auswertung fand nur winzige Unterschiede in der Leistung zwischen den Zyklusphasen. Starre Trainingspläne nach Zyklus braucht es nicht.', studien: ['mcnulty2020'] },
+      { titel: 'Bewegung lohnt sich doppelt', text: 'Regelmäßiger Sport jetzt hilft später: Er senkt im Schnitt Regelschmerzen und PMS-Beschwerden.', studien: ['armour2019', 'pearce2020'] },
+      { titel: 'Achte auf dein Muster', text: 'Wie du dich fühlst, hängt mehr von Schlaf, Stress und Gesundheit ab als vom Zyklus allein. Deine Einträge zeigen dir dein eigenes Muster.', studien: ['romans2012'] },
+    ],
+    fuerIhn: [
+      { titel: 'Etwas Neues planen', text: 'Ein Ausflug, ein neues Restaurant, ein Kurs zusammen. Viele haben in dieser Phase Lust auf Neues.' },
+      { titel: 'Zusammen Sport machen', text: 'Laufen, Klettern, Radfahren. Regelmäßige Bewegung senkt nebenbei ihre Regelschmerzen in den nächsten Zyklen.', studien: ['armour2019'] },
+      { titel: 'Einfach fragen', text: 'Die Phase sagt etwas über den Durchschnitt, nicht über heute. Ihre Laune hängt mehr von Schlaf und Stress ab als vom Kalender.', studien: ['romans2012'] },
+    ],
+  },
+  eisprung: {
+    name: 'Eisprung', farbe: 'var(--c-eisprung)',
+    kurz: 'Das Ei springt. Das sind die fruchtbaren Tage.',
+    koerper: 'Das Östrogen erreicht seinen Höhepunkt, dann löst ein Hormonschub den Eisprung aus. Fruchtbar sind etwa die fünf Tage davor und der Tag des Eisprungs. Manche spüren ein kurzes Ziehen im Unterbauch.',
+    gefuehlSie: 'Viele fühlen sich jetzt am energiegeladensten, geselligsten und attraktivsten. Die Lust ist bei vielen am höchsten.',
+    gefuehlEr: 'Viele fühlen sich jetzt am energiegeladensten und geselligsten.',
+    lustEr: 'Im Durchschnitt ist die Lust jetzt am höchsten. Das ist ein Durchschnitt und kein Versprechen: Ihre Lust zählt, nicht der Kalender.',
+    essen: ['ballaststoffe', 'folat', 'vitc', 'omega3'],
+    essenText: 'Auch hier gibt es keinen besonderen Bedarf. Viele haben jetzt am wenigsten Appetit. Frisches, Buntes und Ballaststoffe passen gut.',
+    gerichte: [
+      { name: 'Linsensalat mit Feta', text: 'Beluga-Linsen, Feta, Walnüsse, Rucola, Zitronen-Dressing.', tags: ['folat', 'eisen', 'omega3'] },
+      { name: 'Vollkornpasta mit Gemüse', text: 'Tomaten, Zucchini, Paprika, frisches Basilikum.', tags: ['ballaststoffe', 'vitc'] },
+      { name: 'Joghurt mit Beeren und Leinsamen', text: 'Als Frühstück oder Snack.', tags: ['omega3', 'calcium', 'ballaststoffe'] },
+    ],
+    fuerSie: [
+      { titel: 'Nicht zur Verhütung nutzen', text: 'Der Eisprung verschiebt sich von Zyklus zu Zyklus. Die App schätzt ihn nur aus dem Kalender. Zum Verhüten reicht das nicht.', studien: ['wilcox1995', 'bull2019'] },
+      { titel: 'Die Energie nutzen', text: 'Wenn du dich gerade stark fühlst: perfekt für anstrengende Workouts, Termine und Treffen.' },
+    ],
+    fuerIhn: [
+      { titel: 'Date-Abend', text: 'Gut für ein schönes Date: Kochen, Ausgehen, Tanzen. Viele fühlen sich jetzt besonders energiegeladen.' },
+      { titel: 'Nähe anbieten, nichts erwarten', lust: true, text: 'Rund um den Eisprung sind bei vielen Frauen Lust und Initiative am größten, und Paare haben an den fruchtbaren Tagen im Schnitt etwa ein Viertel öfter Sex. Ihr Ja zählt, nicht der Kalender.', studien: ['bullivant2004', 'wilcox2004', 'roney2013'] },
+      { titel: 'An Verhütung denken', text: 'Jetzt ist die Chance auf eine Schwangerschaft am höchsten. Die App-Schätzung ersetzt keine Verhütung.', studien: ['wilcox1995'] },
+    ],
+  },
+  luteal: {
+    name: 'Lutealphase', farbe: 'var(--c-luteal)',
+    kurz: 'Progesteron steigt. Der Körper wird ruhiger und hungriger.',
+    koerper: 'Nach dem Eisprung bildet der Gelbkörper Progesteron. Die Körpertemperatur liegt jetzt ein paar Zehntelgrad höher, der Körper verbraucht etwas mehr Energie, und der Appetit steigt.',
+    gefuehlSie: 'Vielleicht wirst du ruhiger und hast mehr Hunger, vor allem auf Kohlenhydrate. Das ist normal und kein Mangel an Disziplin.',
+    gefuehlEr: 'Vielleicht wird {name} ruhiger und hat mehr Hunger. Das ist normal: Der Körper verbraucht in dieser Phase etwas mehr Energie.',
+    lustEr: 'Die Lust sinkt meist etwas. Das Hormon Progesteron bremst sie.',
+    essen: ['calcium', 'b6', 'magnesium', 'ballaststoffe'],
+    essenText: 'Mehr Hunger ist jetzt normal. Sättigendes mit Vollkorn und Eiweiß hilft, und Calcium, B6 und Magnesium können späteren PMS-Beschwerden vorbeugen.',
+    gerichte: [
+      { name: 'Ofenkartoffel mit Kräuterquark', text: 'Dazu Brokkoli. Calcium, B6 und satt für lange.', tags: ['calcium', 'b6', 'ballaststoffe'] },
+      { name: 'Kichererbsen-Curry', text: 'Mit Spinat und Vollkornreis. B6, Magnesium und Ballaststoffe.', tags: ['b6', 'magnesium', 'ballaststoffe'] },
+      { name: 'Porridge mit Banane und Nüssen', text: 'Haferflocken mit Milch oder angereichertem Haferdrink, Banane, Walnüsse.', tags: ['b6', 'magnesium', 'calcium'] },
+      { name: 'Snack gegen Heißhunger', text: 'Joghurt mit zwei Stücken Zartbitterschokolade und ein paar Mandeln.', tags: ['calcium', 'magnesium'] },
+    ],
+    fuerSie: [
+      { titel: 'Hunger ist hier normal', text: 'Nach dem Eisprung steigen Energieverbrauch und Appetit, oft mit Lust auf Kohlenhydrate und Fett. Gib deinem Körper sättigendes Essen.', studien: ['davidsen2007'] },
+      { titel: 'Calcium aus dem Essen', text: 'Frauen mit viel Calcium aus Lebensmitteln (rund 1300 mg am Tag) bekamen in einer großen Studie um 30 % seltener PMS.', studien: ['bertone2005'] },
+      { titel: 'Dranbleiben mit Bewegung', text: 'Regelmäßiger Sport über mindestens acht Wochen senkt PMS-Beschwerden deutlich.', studien: ['pearce2020'] },
+    ],
+    fuerIhn: [
+      { titel: 'Gemütliche Abende', text: 'Kochen, Film, früh ins Bett. Viele werden in dieser Phase ruhiger.' },
+      { titel: 'Sättigendes kochen', text: 'Kichererbsen-Curry oder Ofenkartoffel mit Quark. Sie hat jetzt wahrscheinlich mehr Hunger, das ist normal.', studien: ['davidsen2007'] },
+      { titel: 'Snacks bereitstellen', text: 'Joghurt, Nüsse, Bananen, gute Schokolade. Calcium und Magnesium können PMS lindern.', studien: ['thysjacobs1998', 'walker1998'] },
+    ],
+  },
+  vorher: {
+    name: 'Vor der Periode', farbe: 'var(--c-vorher)',
+    kurz: 'Die Hormone fallen ab. Die Periode kündigt sich an.',
+    koerper: 'Progesteron und Östrogen fallen ab. Wassereinlagerungen, Brustspannen und Blähbauch nehmen zu und sind um den ersten Periodentag am stärksten. Viele schlafen jetzt schlechter.',
+    gefuehlSie: 'Vielleicht bist du dünnhäutiger, müder oder gereizter. Vielleicht aber auch gar nicht: In vielen Studien hatten Frauen vor der Periode keine schlechtere Laune als sonst.',
+    gefuehlEr: 'Vielleicht ist {name} dünnhäutiger, müder oder schläft schlechter. Vielleicht aber auch nicht. Nimm Stimmungen nicht persönlich und frag lieber nach.',
+    lustEr: 'Die Lust ist meist eher niedrig. Kuscheln ist trotzdem oft willkommen.',
+    essen: ['calcium', 'vitd', 'b6', 'magnesium'],
+    essenText: 'Calcium, Vitamin D, B6 und Magnesium sind jetzt deine Verbündeten gegen PMS. Am besten aus dem Essen, nicht aus Tabletten.',
+    gerichte: [
+      { name: 'Lachs mit Süßkartoffel', text: 'Mit Spinat. Vitamin D, B6 und Magnesium.', tags: ['vitd', 'b6', 'magnesium'] },
+      { name: 'Linsensuppe', text: 'Wärmt, sättigt und füllt schon mal die Eisenspeicher vor der Periode.', tags: ['eisen', 'magnesium', 'ballaststoffe'] },
+      { name: 'Bananen-Hafer-Pancakes', text: 'Mit Joghurt und Beeren. Calcium, B6 und Magnesium.', tags: ['calcium', 'b6', 'magnesium'] },
+      { name: 'Heißer Kakao', text: 'Mit Milch oder angereichertem Haferdrink und echtem Kakaopulver.', tags: ['calcium', 'magnesium'] },
+    ],
+    fuerSie: [
+      { titel: 'Calcium gegen PMS', text: 'In einer großen Studie sanken PMS-Beschwerden mit 1200 mg Calcium am Tag nach drei Zyklen um 48 %, mit Placebo um 30 %.', studien: ['thysjacobs1998'] },
+      { titel: 'Schlaf schützen', text: 'Vor und während der Periode schlafen viele schlechter. Feste Zeiten, kühles Zimmer und weniger Bildschirm am Abend helfen.', studien: ['bakerlee2018'] },
+      { titel: 'Mit ihm reden', text: 'Paare, die gemeinsam über PMS sprachen, kamen damit besser klar als Frauen, die allein daran arbeiteten.', studien: ['ussher2017'] },
+      { titel: 'Wenn es dich stark belastet', text: 'Wenn du dich jeden Monat vor der Periode richtig niedergeschlagen fühlst, sprich mit deiner Ärztin. Das kann eine PMDS sein, und die ist gut behandelbar.' },
+    ],
+    fuerIhn: [
+      { titel: 'Nicht persönlich nehmen', text: 'Wenn sie gereizt ist, liegt es nicht unbedingt an dir. Sag nie „Hast du deine Tage?“. Frag lieber: „Willst du reden oder lieber Ruhe?“' },
+      { titel: 'Zuhören statt lösen', text: 'Paare, die PMS gemeinsam angehen, kommen besser damit klar. Verständnis vom Partner war der größte Unterschied.', studien: ['ussher2017'] },
+      { titel: 'Schon mal vorsorgen', text: 'Wärmflasche bereitlegen, Tampons oder Binden checken, ihre Lieblingssnacks einkaufen.' },
+      { titel: 'Ruhige Abende', text: 'Sie schläft jetzt wahrscheinlich schlechter. Keine schweren Gespräche spät abends, lieber früh zur Ruhe kommen.', studien: ['bakerlee2018'] },
+    ],
+  },
+  spaet: {
+    name: 'Periode lässt auf sich warten', farbe: 'var(--c-vorher)',
+    kurz: 'Die Periode kommt später als berechnet.',
+    koerper: 'Zyklen schwanken. Stress, Krankheit, Reisen oder Schlafmangel können den Eisprung und damit die Periode verschieben.',
+    gefuehlSie: 'Ein paar Tage Verspätung sind häufig und meist harmlos. Wenn die Periode mehr als eine Woche ausbleibt, bringt ein Schwangerschaftstest oder ein Arzttermin Klarheit.',
+    gefuehlEr: 'Die Periode kommt später als berechnet. Das ist häufig und meist harmlos. Sei einfach da, falls sie darüber reden will.',
+    lustEr: 'Schwer vorherzusagen. Frag sie.',
+    essen: ['calcium', 'b6', 'magnesium', 'eisen'],
+    essenText: 'Iss weiter so, wie es dir guttut. Calcium und Magnesium helfen bei PMS, Eisen bereitet auf die Periode vor.',
+    gerichte: [],
+    fuerSie: [
+      { titel: 'Zyklen schwanken', text: 'Nur etwa 13 % der Zyklen dauern genau 28 Tage. Der Eisprung verschiebt sich am häufigsten.', studien: ['bull2019'] },
+    ],
+    fuerIhn: [
+      { titel: 'Ruhig bleiben', text: 'Eine späte Periode ist häufig. Druck oder Fragen im Minutentakt helfen nicht. Da sein hilft.' },
+    ],
+  },
+};
+
+INHALT.phasenReihenfolge = ['periode', 'follikel', 'eisprung', 'luteal', 'vorher'];
+
+/* Wissen: Karten mit Studien */
+INHALT.wissen = [
+  {
+    id: 'zyklus', titel: 'Kein Zyklus ist wie im Lehrbuch', staerke: 'gut', phasen: [], studien: ['bull2019'],
+    text: 'Eine Auswertung von über 600.000 Zyklen ergab im Schnitt 29,3 Tage. Nur etwa 13 % dauerten genau 28 Tage. Vor allem die Zeit bis zum Eisprung schwankt (im Schnitt 16,9 Tage), die Zeit danach ist stabiler (im Schnitt 12,4 Tage).',
+    fazit: 'Die Prognose ist eine Schätzung. Mit jeder eingetragenen Periode wird sie genauer.',
+  },
+  {
+    id: 'fruchtbar', titel: 'Die fruchtbaren Tage', staerke: 'gut', phasen: ['eisprung'], studien: ['wilcox1995'],
+    text: 'Schwanger werden kann man an etwa sechs Tagen: den fünf Tagen vor dem Eisprung und am Tag des Eisprungs selbst. Spermien überleben einige Tage, die Eizelle nur kurz.',
+    fazit: 'Weil sich der Eisprung verschiebt, ist eine Kalender-App keine Verhütung.',
+  },
+  {
+    id: 'lust', titel: 'Lust folgt oft den Hormonen', staerke: 'mittel', phasen: ['follikel', 'eisprung', 'luteal'], studien: ['roney2013', 'wilcox2004', 'bullivant2004'],
+    text: 'Steigt das Östrogen, steigt etwa zwei Tage später meist auch die Lust. Progesteron nach dem Eisprung bremst sie. Bei Paaren war Sex an den fruchtbaren Tagen um 24 % häufiger als an den anderen Tagen.',
+    fazit: 'Das sind Durchschnitte. Die eigenen Einträge sagen mehr als jede Statistik.',
+  },
+  {
+    id: 'stimmung', titel: 'Laune und Zyklus: weniger festgelegt als gedacht', staerke: 'gut', phasen: ['vorher', 'luteal'], studien: ['romans2012'],
+    text: 'Eine Übersicht von 47 Studien mit täglichen Stimmungsprotokollen fand: 18 Studien sahen gar keinen Zusammenhang zwischen Zyklus und Laune. Nur 7 fanden das typische Muster mit schlechter Laune nur vor der Periode.',
+    fazit: 'Stimmung hängt stark von Schlaf, Stress und Alltag ab. Dein eigenes Muster zählt mehr als jedes Klischee.',
+  },
+  {
+    id: 'sport-schmerz', titel: 'Sport gegen Regelschmerzen', staerke: 'mittel', phasen: ['periode', 'follikel'], studien: ['armour2019', 'armour2019b'],
+    text: 'In Studien trainierten Frauen meist dreimal pro Woche 45–60 Minuten, egal ob Yoga oder Ausdauer. Ihre Regelschmerzen sanken im Schnitt um etwa ein Viertel der Schmerzskala.',
+    fazit: 'Regelmäßige Bewegung über den ganzen Monat zahlt sich bei der nächsten Periode aus.',
+  },
+  {
+    id: 'waerme', titel: 'Wärme wirkt wie ein Schmerzmittel', staerke: 'mittel', phasen: ['periode'], studien: ['yuan2026', 'jo2018'],
+    text: 'Eine Auswertung von 57 Studien mit über 5000 Frauen zeigt: Wärme auf dem Bauch lindert Regelschmerzen. Im Vergleich mit Schmerzmitteln wie Ibuprofen war sie etwa gleich gut und hatte weniger Nebenwirkungen.',
+    fazit: 'Wärmflasche, Kirschkernkissen oder Wärmepflaster sind die einfachste erste Hilfe.',
+  },
+  {
+    id: 'ingwer', titel: 'Ingwer bei Regelschmerzen', staerke: 'hinweis', phasen: ['periode'], studien: ['daily2015'],
+    text: 'In mehreren kleinen Studien half Ingwerpulver (750–2000 mg am Tag in den ersten 3–4 Tagen der Periode) besser gegen Schmerzen als ein Placebo.',
+    fazit: 'Einen Versuch wert, zum Beispiel als frischer Ingwertee.',
+  },
+  {
+    id: 'omega3', titel: 'Omega-3 und Regelschmerzen', staerke: 'hinweis', phasen: ['periode'], studien: ['rahbar2012'],
+    text: 'In einer Studie mit 95 jungen Frauen waren die Regelschmerzen nach drei Monaten Omega-3-Kapseln deutlich schwächer als mit Placebo, und sie brauchten seltener Ibuprofen.',
+    fazit: 'Fettreicher Fisch, Leinöl und Walnüsse sind ohnehin gesund.',
+  },
+  {
+    id: 'eisen', titel: 'Eisen und Müdigkeit', staerke: 'gut', phasen: ['periode', 'follikel'], studien: ['pasricha2021', 'vaucher2012', 'lynch1980'],
+    text: 'Die Periode ist der häufigste Grund für Eisenmangel bei Frauen. In einer Studie mit 198 müden Frauen, deren Eisenspeicher (Ferritin) unter 50 µg/l lagen, sank die Müdigkeit mit Eisen um 48 %, mit Placebo um 29 %. Vitamin C verbessert die Aufnahme von Eisen aus Pflanzen.',
+    fazit: 'Eisenreich essen, mit Vitamin C kombinieren. Bei dauernder Müdigkeit den Ferritinwert beim Arzt messen lassen.',
+  },
+  {
+    id: 'calcium', titel: 'Calcium gegen PMS', staerke: 'gut', phasen: ['luteal', 'vorher'], studien: ['thysjacobs1998', 'bertone2005'],
+    text: 'In einer Studie mit rund 500 Frauen sanken PMS-Beschwerden mit 1200 mg Calcium am Tag nach drei Zyklen um 48 %, mit Placebo um 30 %. Eine große Langzeitstudie fand: Frauen mit viel Calcium aus Lebensmitteln bekamen seltener PMS.',
+    fazit: 'Joghurt, Käse, calciumreiches Mineralwasser und grünes Gemüse decken viel ab.',
+  },
+  {
+    id: 'b6', titel: 'Vitamin B6 und PMS-Stimmung', staerke: 'hinweis', phasen: ['luteal', 'vorher'], studien: ['wyatt1999'],
+    text: 'Eine Übersicht über neun Studien deutet darauf hin, dass bis zu 100 mg B6 am Tag PMS und Stimmungstiefs lindern können. Die Studien waren allerdings von geringer Qualität.',
+    fazit: 'Aus dem Essen (Kichererbsen, Lachs, Bananen) ist B6 unbedenklich. Hohe Dosen als Tablette nur mit ärztlichem Rat.',
+  },
+  {
+    id: 'magnesium', titel: 'Magnesium gegen Wassereinlagerungen', staerke: 'hinweis', phasen: ['vorher'], studien: ['walker1998', 'white2011'],
+    text: 'Wassereinlagerungen nehmen in der zweiten Zyklushälfte zu und sind um den ersten Periodentag am stärksten. In einer kleinen Studie linderten 200 mg Magnesium am Tag Spannungsgefühle und Schwellungen, allerdings erst im zweiten Monat.',
+    fazit: 'Nüsse, Kerne, Haferflocken und Vollkorn liefern viel Magnesium.',
+  },
+  {
+    id: 'sport-pms', titel: 'Bewegung gegen PMS', staerke: 'mittel', phasen: ['luteal', 'vorher'], studien: ['pearce2020'],
+    text: 'Eine Auswertung von 15 Studien zeigt: Frauen, die mindestens acht Wochen regelmäßig Sport machten, hatten deutlich weniger PMS-Beschwerden als Frauen ohne Sportprogramm.',
+    fazit: 'Es kommt auf Regelmäßigkeit an, nicht auf die Sportart.',
+  },
+  {
+    id: 'hunger', titel: 'Mehr Hunger nach dem Eisprung', staerke: 'mittel', phasen: ['luteal', 'vorher'], studien: ['davidsen2007', 'baker2007'],
+    text: 'In der zweiten Zyklushälfte verbraucht der Körper etwas mehr Energie, die Körpertemperatur liegt ein paar Zehntelgrad höher, und viele essen mehr, oft mit Lust auf Kohlenhydrate und Fett.',
+    fazit: 'Mehr Hunger ist Biologie, kein Versagen. Sättigendes Essen hilft mehr als Verzicht.',
+  },
+  {
+    id: 'schlaf', titel: 'Schlechter Schlaf vor der Periode', staerke: 'mittel', phasen: ['vorher', 'periode'], studien: ['bakerlee2018'],
+    text: 'Viele Frauen berichten von schlechterem Schlaf vor und während der Periode, besonders bei PMS oder starken Krämpfen.',
+    fazit: 'In diesen Tagen lohnt es sich besonders, auf feste Schlafzeiten zu achten.',
+  },
+  {
+    id: 'training', titel: 'Training nach Zyklus? Nicht nötig', staerke: 'gut', phasen: ['follikel', 'eisprung'], studien: ['mcnulty2020'],
+    text: 'Eine große Auswertung fand, dass die Leistung in den ersten Tagen des Zyklus höchstens minimal geringer ist. Allgemeine Regeln für Training nach Zyklusphasen lassen sich daraus nicht ableiten.',
+    fazit: 'Hör auf deinen Körper statt auf einen Plan.',
+  },
+  {
+    id: 'foto', titel: 'Ein Foto vom Partner lindert Schmerz', staerke: 'hinweis', phasen: ['periode'], studien: ['master2009'], rolle: 'beide',
+    text: 'In einem Experiment mit 25 Paaren spürten die Frauen weniger Schmerz, wenn sie ein Foto ihres Partners ansahen. Der Effekt war sogar etwas stärker als beim Händchenhalten. Fotos von Fremden oder Gegenständen halfen nicht.',
+    fazit: 'Darum gibt es in dieser App Fotos und Grüße.',
+  },
+  {
+    id: 'hand', titel: 'Hand halten hilft wirklich', staerke: 'hinweis', phasen: ['periode'], studien: ['goldstein2018', 'coan2006'], rolle: 'beide',
+    text: 'Hielten Paare Händchen, während die Frau Schmerzen hatte, synchronisierten sich ihre Gehirnwellen, und je stärker, desto weniger Schmerz. Eine andere Studie zeigte: Die Hand des eigenen Partners beruhigt das Gehirn mehr als die eines Fremden, besonders in glücklichen Beziehungen.',
+    fazit: 'Nähe ist keine Nebensache.',
+  },
+  {
+    id: 'paar', titel: 'PMS gemeinsam angehen', staerke: 'mittel', phasen: ['vorher', 'luteal'], studien: ['ussher2017'], rolle: 'beide',
+    text: 'In einer Studie mit 83 Frauen mit starkem PMS halfen Gespräche mit einer Therapeutin, allein oder als Paar. In der Paar-Gruppe berichteten aber viel mehr Frauen, dass ihr Partner sie besser versteht und die Beziehung besser geworden ist.',
+    fazit: 'Verständnis vom Partner macht einen echten Unterschied.',
+  },
+];
+
+INHALT.arzt = [
+  'Schmerzen, die trotz Schmerzmittel deinen Alltag lahmlegen',
+  'Blutungen, die länger als 7 Tage dauern oder sehr stark sind',
+  'Zyklen, die regelmäßig kürzer als 21 oder länger als 35 Tage sind',
+  'Eine Periode, die mehr als eine Woche ausbleibt',
+  'Niedergeschlagenheit vor der Periode, die dich jeden Monat stark belastet',
+];
+
+INHALT.symptome = [
+  'Krämpfe', 'Rückenschmerzen', 'Kopfschmerzen', 'Blähbauch', 'Brustspannen', 'Pickel',
+  'Heißhunger', 'Müde', 'Schlecht geschlafen', 'Gereizt', 'Traurig', 'Unruhig', 'Übelkeit', 'Schmierblutung',
+];
+
+INHALT.wuensche = [
+  'Ruhe', 'Kuscheln', 'Wärmflasche', 'Was Süßes', 'Ablenkung', 'Reden', 'Zeit für mich', 'Massage', 'Etwas unternehmen', 'Nähe',
+];
+
+/* Tipps für ihn, ausgelöst durch ihre Einträge oder Wünsche */
+INHALT.reaktionen = {
+  'Krämpfe': { titel: 'Sie hat Krämpfe', text: 'Wärmflasche machen, Hand halten, Ingwertee kochen. Wärme hilft ähnlich gut wie Schmerzmittel.', studien: ['yuan2026', 'goldstein2018'] },
+  'Rückenschmerzen': { titel: 'Rücken tut weh', text: 'Biete eine sanfte Rückenmassage an oder ein Kirschkernkissen für den unteren Rücken.' },
+  'Kopfschmerzen': { titel: 'Sie hat Kopfschmerzen', text: 'Ruhe, gedämpftes Licht, ein großes Glas Wasser. Laute Pläne verschieben.' },
+  'Blähbauch': { titel: 'Blähbauch', text: 'Heute lieber gemütlich zu Hause und bequeme Klamotten. Kein Kommentar zum Bauch.' },
+  'Brustspannen': { titel: 'Brustspannen', text: 'Vorsicht beim Umarmen. Fragen, was sich gut anfühlt.' },
+  'Heißhunger': { titel: 'Heißhunger', text: 'Bring Joghurt, Nüsse, Bananen und gute Zartbitterschokolade mit. Keine Kommentare zum Essen.', studien: ['davidsen2007'] },
+  'Müde': { titel: 'Sie ist müde', text: 'Übernimm Kochen und Abwasch. Ein früher Abend tut gut.' },
+  'Schlecht geschlafen': { titel: 'Schlecht geschlafen', text: 'Ruhiger Abend, früh ins Bett, kein Fernseher im Schlafzimmer.', studien: ['bakerlee2018'] },
+  'Gereizt': { titel: 'Sie ist gereizt', text: 'Nicht persönlich nehmen, nicht diskutieren. Frag: „Willst du reden oder Ruhe?“' },
+  'Traurig': { titel: 'Sie ist traurig', text: 'Zuhören, in den Arm nehmen, nichts lösen wollen. Ein lieber Gruß in der App hilft auch.' },
+  'Unruhig': { titel: 'Sie ist unruhig', text: 'Ein Spaziergang zusammen kann helfen. Bewegung baut Anspannung ab.' },
+  'Übelkeit': { titel: 'Ihr ist übel', text: 'Ingwertee, Zwieback, frische Luft. Starke Gerüche in der Küche vermeiden.' },
+};
+
+INHALT.wunschTipps = {
+  'Ruhe': 'Sie wünscht sich Ruhe: Lass ihr Raum, ohne dich zurückzuziehen.',
+  'Kuscheln': 'Sie wünscht sich Kuscheln: Decke, Sofa, du.',
+  'Wärmflasche': 'Sie wünscht sich eine Wärmflasche. Am besten jetzt gleich.',
+  'Was Süßes': 'Sie hat Appetit auf was Süßes. Gute Schokolade oder ein Kakao machen viel her.',
+  'Ablenkung': 'Sie wünscht sich Ablenkung: Film, Spiel, Spaziergang oder Quatsch machen.',
+  'Reden': 'Sie möchte reden. Handy weg, zuhören, nachfragen.',
+  'Zeit für mich': 'Sie braucht Zeit für sich. Das ist kein Problem mit dir.',
+  'Massage': 'Sie wünscht sich eine Massage. Nacken, Rücken oder Füße, ganz ohne Hintergedanken.',
+  'Etwas unternehmen': 'Sie hat Lust, etwas zu unternehmen. Schlag zwei Ideen vor, sie sucht aus.',
+  'Nähe': 'Sie wünscht sich Nähe.',
+};
+
+INHALT.gruesse = [
+  'Ich denk an dich ❤️', 'Du schaffst das heute', 'Wärmflasche ist schon warm', 'Bin stolz auf dich',
+  'Freu mich auf heute Abend', 'Soll ich was mitbringen?', 'Du bist wunderschön', 'Hab dich lieb',
+];

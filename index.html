@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Mausi</title>
+<meta name="description" content="Euer privater Zyklus-Kalender für zwei.">
+<meta name="theme-color" content="#FBF5F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1C1220" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mausi">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="kopf">
+    <span class="marke">Mausi</span>
+    <button id="sync-punkt" class="sync-knopf" data-status="aus" aria-label="Einstellungen">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3"/></svg>
+    </button>
+  </header>
+  <main id="inhalt"></main>
+  <nav id="tabs" class="tabs" aria-label="Bereiche"></nav>
+</div>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-hintergrund" data-action="sheet-zu"></div>
+  <div class="sheet-karte" role="dialog" aria-modal="true" aria-label="Details">
+    <button class="sheet-zu rund" data-action="sheet-zu" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div id="sheet-inhalt"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:2rem">Mausi braucht JavaScript.</p></noscript>
+
+<script src="vendor/qrcode.js"></script>
+<script src="inhalt.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

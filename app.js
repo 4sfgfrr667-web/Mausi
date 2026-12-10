@@ -1,0 +1,2035 @@
+/* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
+'use strict';
+
+const VERSION = '1.0.0';
+
+/* ---------- Hilfsfunktionen ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const heute = () => iso(new Date());
+const plus = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const tageZwischen = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+const jetzt = () => Date.now();
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const WT_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const datumLang = (s) => { const d = parse(s); return `${WT_LANG[d.getDay()]}, ${d.getDate()}. ${MONATE[d.getMonth()]}`; };
+const datumKurz = (s) => { const d = parse(s); return `${d.getDate()}. ${MONATE[d.getMonth()].slice(0, 3)}.`; };
+function relativ(n) {
+  if (n === 0) return 'heute';
+  if (n === 1) return 'morgen';
+  if (n === 2) return 'übermorgen';
+  if (n === -1) return 'gestern';
+  return n > 0 ? `in ${n} Tagen` : `vor ${-n} Tagen`;
+}
+function uhrzeit(ts) {
+  const d = new Date(ts);
+  const tag = iso(d);
+  const h = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (tag === heute()) return h;
+  if (tag === plus(heute(), -1)) return `gestern, ${h}`;
+  return `${datumKurz(tag)}, ${h}`;
+}
+function stabil(x) {
+  if (Array.isArray(x)) return '[' + x.map(stabil).join(',') + ']';
+  if (x && typeof x === 'object') return '{' + Object.keys(x).sort().map((k) => JSON.stringify(k) + ':' + stabil(x[k])).join(',') + '}';
+  return JSON.stringify(x);
+}
+function bytesZuB64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function b64zuBytes(b64) {
+  const s = atob(b64.replace(/\s/g, ''));
+  const u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return u;
+}
+const textZuBytes = (t) => new TextEncoder().encode(t);
+const jsonAus = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
+const b64url = (t) => bytesZuB64(textZuBytes(t)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const ausB64url = (t) => new TextDecoder().decode(b64zuBytes(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)));
+
+/* ---------- Speicher ---------- */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('mausi.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('mausi.' + k, JSON.stringify(v)); } catch (e) { console.warn(e); } },
+  del(k) { localStorage.removeItem('mausi.' + k); },
+};
+
+const S = {
+  config: LS.get('config', null),
+  eigen: LS.get('eigen', null),
+  partner: LS.get('partner', null),
+  meta: LS.get('meta', null) || { dirty: false, eigenSha: null, eigenEtag: null, partnerEtag: null, letzterSync: 0, fehler: null, gesehen: {}, zuLoeschen: [] },
+};
+function speichern() {
+  LS.set('config', S.config);
+  LS.set('eigen', S.eigen);
+  LS.set('partner', S.partner);
+  LS.set('meta', S.meta);
+}
+
+const UI = {
+  tab: 'heute',
+  monat: heute().slice(0, 7),
+  essenPhase: null,
+  tippsPhase: null,
+  wissenFilter: 'jetzt',
+  entwurf: '',
+  entwurfFoto: null,
+  ob: null,
+  syncStatus: 'aus',
+};
+
+/* Dateien im Repo */
+const rolle = () => S.config?.rolle;
+const partnerRolle = () => (rolle() === 'sie' ? 'er' : 'sie');
+const sieDaten = () => (rolle() === 'sie' ? S.eigen : S.partner);
+const meinName = () => S.eigen?.profil?.name || '';
+const partnerName = () => S.partner?.profil?.name || S.config?.partnerName || (rolle() === 'sie' ? 'Er' : 'Sie');
+const ihrName = () => (rolle() === 'sie' ? meinName() : partnerName()) || 'Sie';
+const verbunden = () => !!(S.config?.sync?.token && S.config?.sync?.owner && S.config?.sync?.repo);
+const dateiPfad = (r) => `${S.config.sync.pfad || 'daten'}/${r}.json`;
+
+function neueDatei(r, name) {
+  /* geaendert: 0, damit vorhandene Daten aus dem Repo beim ersten Sync Vorrang haben */
+  const d = { schema: 1, rolle: r, profil: { name: name || '', geaendert: name ? 1 : 0 }, nachrichten: [], gelesen: {}, reaktionen: {} };
+  if (r === 'sie') {
+    d.perioden = [];
+    d.eintraege = {};
+    d.zyklus = { laenge: 28, periode: 5, geaendert: 0 };
+    d.freigabe = { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false, geaendert: 0 };
+    d.wunsch = null;
+  }
+  return d;
+}
+
+function geaendert() {
+  S.meta.dirty = true;
+  speichern();
+  syncBald();
+}
+
+/* ---------- Zyklus-Modell ---------- */
+function modell(sie) {
+  if (!sie) return null;
+  const per = (sie.perioden || []).filter((p) => !p.geloescht && p.start).sort((a, b) => (a.start < b.start ? -1 : 1));
+  const starts = [];
+  for (const p of per) if (starts[starts.length - 1] !== p.start) starts.push(p.start);
+  const laengen = [];
+  for (let i = 1; i < starts.length; i++) {
+    const d = tageZwischen(starts[i - 1], starts[i]);
+    if (d >= 15 && d <= 60) laengen.push(d);
+  }
+  const letzte = laengen.slice(-6);
+  const L = clamp(letzte.length ? Math.round(avg(letzte)) : sie.zyklus?.laenge || 28, 18, 60);
+  const pl = per.filter((p) => p.ende).map((p) => tageZwischen(p.start, p.ende) + 1).filter((x) => x >= 1 && x <= 12).slice(-6);
+  const P = clamp(pl.length ? Math.round(avg(pl)) : sie.zyklus?.periode || 5, 1, 12);
+  return { per, starts, L, P, n: letzte.length, min: letzte.length ? Math.min(...letzte) : null, max: letzte.length ? Math.max(...letzte) : null };
+}
+
+function phaseVon(tag, L, P, O) {
+  if (tag <= P) return 'periode';
+  if (tag > L) return 'spaet';
+  if (tag >= O - 5 && tag <= O + 1) return 'eisprung';
+  if (tag < O - 5) return 'follikel';
+  if (tag > L - 5) return 'vorher';
+  return 'luteal';
+}
+
+/* Wo im Zyklus liegt ein Datum? */
+function zyklusAm(m, datum) {
+  if (!m || !m.starts.length) return null;
+  const s = m.starts;
+  if (datum < s[0]) return null;
+  const h = heute();
+  let i = s.length - 1;
+  while (i >= 0 && s[i] > datum) i--;
+  let start = s[i];
+  let laenge;
+  let art = 'echt';
+  const letzter = i === s.length - 1;
+  if (!letzter) {
+    laenge = tageZwischen(start, s[i + 1]);
+  } else {
+    let naechster = plus(start, m.L);
+    if (naechster <= h) naechster = plus(h, 1);
+    if (datum < naechster) {
+      laenge = m.L;
+    } else {
+      const k = Math.floor(tageZwischen(naechster, datum) / m.L);
+      start = plus(naechster, k * m.L);
+      laenge = m.L;
+      art = 'prognose';
+    }
+  }
+  const tag = tageZwischen(start, datum) + 1;
+  let P = m.P;
+  let periodeEnde = null;
+  if (art === 'echt') {
+    const p = m.per.filter((x) => x.start === start).pop();
+    if (p && p.ende) { P = tageZwischen(p.start, p.ende) + 1; periodeEnde = p.ende; }
+  }
+  const O = Math.max(P + 2, laenge - 13);
+  const phase = phaseVon(tag, laenge, P, O);
+  return {
+    start, tag, laenge, P, O, phase, art, periodeEnde,
+    aktuell: letzter && art === 'echt',
+    komplett: !letzter && art === 'echt',
+    verspaetet: phase === 'spaet',
+    fruchtbar: tag >= O - 5 && tag <= O,
+    eisprungTag: tag === O,
+  };
+}
+
+/* Ist ein Tag ein eingetragener Periodentag? */
+function periodeEcht(m, datum) {
+  if (!m) return null;
+  for (let i = m.per.length - 1; i >= 0; i--) {
+    const p = m.per[i];
+    if (p.start > datum) continue;
+    let ende = p.ende;
+    if (!ende) {
+      const vor = plus(p.start, m.P - 1);
+      ende = vor;
+      const istLetzte = i === m.per.length - 1;
+      if (istLetzte && datum <= heute() && tageZwischen(p.start, heute()) < 10 && heute() > vor) ende = heute();
+    }
+    if (datum <= ende) return p;
+    return null;
+  }
+  return null;
+}
+
+/* Typischer Verlauf (Durchschnitt aus der Forschung, grob vereinfacht), Skala 1–5, Schmerz 0–3 */
+function typisch(z) {
+  const { tag, laenge: L, P, O } = z;
+  if (z.phase === 'spaet') return { energie: 2.8, stimmung: 3, lust: 2.5, schmerz: 0.6 };
+  let e, s, l, sch;
+  if (tag <= P) {
+    const t = tag - 1;
+    e = [2.2, 2.3, 2.8, 3.1, 3.3, 3.4, 3.5][t] ?? 3.5;
+    s = [2.8, 3.0, 3.3, 3.5, 3.6, 3.7, 3.7][t] ?? 3.7;
+    l = Math.min(2.8, 2.2 + t * 0.15);
+    sch = [2.2, 1.8, 1.0, 0.6, 0.4, 0.3, 0.3][t] ?? 0.3;
+  } else if (tag <= O + 1) {
+    const x = clamp((tag - P) / Math.max(1, O - 1 - P), 0, 1);
+    e = 3.4 + 1.0 * x;
+    s = 3.7 + 0.6 * x;
+    l = 2.8 + 1.7 * Math.pow(x, 1.5);
+    sch = tag === O ? 0.5 : 0.2;
+    if (tag >= O) { e = 4.3; s = 4.2; l = tag === O ? 4.4 : 3.9; }
+  } else {
+    const y = clamp((tag - (O + 1)) / Math.max(1, L - (O + 1)), 0, 1);
+    e = 3.9 - 1.3 * y;
+    s = 4.0 - 1.2 * y;
+    l = 3.2 - 0.8 * y;
+    sch = y > 0.75 ? 0.4 + (y - 0.75) * 2 : 0.2;
+  }
+  return { energie: e, stimmung: s, lust: l, schmerz: sch };
+}
+
+const schluessel = (z) => (z.tag <= z.laenge - 14 ? 'v' + z.tag : 'h' + (z.laenge - z.tag + 1));
+
+/* Eigenes Muster aus ihren Einträgen */
+function persoenlich(sie, m) {
+  const map = {};
+  let anzahl = 0;
+  if (!sie || !m) return { map, anzahl };
+  for (const [d, e] of Object.entries(sie.eintraege || {})) {
+    if (!e || e.geloescht) continue;
+    const z = zyklusAm(m, d);
+    if (!z || z.art !== 'echt') continue;
+    const k = schluessel(z);
+    if (k[0] === 'h' && !z.komplett) continue;
+    const ziel = (map[k] = map[k] || { n: {}, summe: {} });
+    let genutzt = false;
+    for (const f of ['energie', 'stimmung', 'lust', 'schmerz']) {
+      if (typeof e[f] === 'number') { ziel.n[f] = (ziel.n[f] || 0) + 1; ziel.summe[f] = (ziel.summe[f] || 0) + e[f]; genutzt = true; }
+    }
+    if (genutzt) anzahl++;
+  }
+  return { map, anzahl };
+}
+
+function prognose(m, pers, datum) {
+  const z = zyklusAm(m, datum);
+  if (!z) return null;
+  const t = typisch(z);
+  const p = pers?.map[schluessel(z)];
+  const w = {};
+  for (const f of ['energie', 'stimmung', 'lust', 'schmerz']) {
+    const n = p?.n[f] || 0;
+    w[f] = n ? (t[f] * 2 + p.summe[f]) / (2 + n) : t[f];
+  }
+  return { ...z, ...w, datum };
+}
+
+function wort(v) {
+  if (v <= 1.8) return 'niedrig';
+  if (v <= 2.6) return 'eher niedrig';
+  if (v <= 3.4) return 'mittel';
+  if (v <= 4.2) return 'eher hoch';
+  return 'hoch';
+}
+
+/* Nächste Ereignisse für die Vorschau */
+function ausblick(m, pers, tage = 7) {
+  const h = heute();
+  const liste = [];
+  for (let i = 0; i < tage; i++) liste.push(prognose(m, pers, plus(h, i)));
+  return liste.filter(Boolean);
+}
+
+function naechstePeriode(m) {
+  if (!m || !m.starts.length) return null;
+  const h = heute();
+  for (let i = 1; i <= 70; i++) {
+    const d = plus(h, i);
+    const z = zyklusAm(m, d);
+    if (z && z.tag === 1) return { datum: d, in: i };
+  }
+  return null;
+}
+function naechsteFruchtbar(m) {
+  if (!m) return null;
+  const h = heute();
+  for (let i = 0; i <= 60; i++) {
+    const d = plus(h, i);
+    const z = zyklusAm(m, d);
+    if (z && z.fruchtbar) return { datum: d, in: i };
+  }
+  return null;
+}
+
+function hinweise(m, pers, fuerIhn) {
+  const out = [];
+  const a = ausblick(m, pers, 8);
+  if (!a.length) return out;
+  const wer = fuerIhn ? ihrName() : null;
+  const z0 = a[0];
+  if (z0.verspaetet) {
+    out.push(fuerIhn ? `Die Periode ist ${z0.tag - z0.laenge} Tage später dran als berechnet.` : `Deine Periode ist ${z0.tag - z0.laenge} Tage später dran als berechnet.`);
+  }
+  const np = naechstePeriode(m);
+  if (np && np.in <= 7 && !z0.verspaetet) {
+    const wt = WT_LANG[parse(np.datum).getDay()];
+    out.push(np.in <= 2 ? `Periode wahrscheinlich ${relativ(np.in)}.` : `Periode wahrscheinlich ${relativ(np.in)}, um ${wt}.`);
+  }
+  const nf = naechsteFruchtbar(m);
+  if (nf && nf.in > 0 && nf.in <= 7) out.push(`Fruchtbare Tage beginnen ${relativ(nf.in)}.`);
+  else if (z0.fruchtbar) out.push(fuerIhn ? 'Gerade sind die fruchtbaren Tage.' : 'Gerade sind deine fruchtbaren Tage.');
+  if (a.length >= 4) {
+    const jetztE = a[0].energie;
+    const spaeter = avg(a.slice(2, 5).map((x) => x.energie));
+    if (spaeter - jetztE >= 0.5) out.push(fuerIhn ? `Die Energie von ${wer} steigt in den nächsten Tagen wahrscheinlich.` : 'Deine Energie steigt in den nächsten Tagen wahrscheinlich.');
+    else if (jetztE - spaeter >= 0.5) out.push(fuerIhn ? 'Die nächsten Tage werden wahrscheinlich etwas ruhiger.' : 'Die nächsten Tage werden wahrscheinlich etwas ruhiger. Plan dir Pausen ein.');
+  }
+  return out;
+}
+
+/* ---------- Darstellung: Bausteine ---------- */
+const farbe = (phase) => INHALT.phasen[phase]?.farbe || 'var(--ink-2)';
+
+function perlenkette(z, opts = {}) {
+  const L = z.laenge;
+  const n = Math.min(Math.max(L, z.tag), 60);
+  const cx = 160, cy = 160, R = 128;
+  const r = Math.min(9.5, ((2 * Math.PI * R) / n) * 0.34);
+  let perlen = '';
+  for (let d = 1; d <= n; d++) {
+    const a = ((-90 + ((d - 1) * 360) / n) * Math.PI) / 180;
+    const x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    const ph = d > L ? 'spaet' : phaseVon(d, L, z.P, z.O);
+    const f = farbe(ph);
+    if (d === z.tag) continue;
+    const vorbei = d < z.tag;
+    perlen += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" style="fill:${f};opacity:${vorbei ? 1 : 0.3}"/>`;
+    if (d === z.O) perlen += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * 0.36).toFixed(1)}" style="fill:var(--surface)"/>`;
+  }
+  const a = ((-90 + ((Math.min(z.tag, n) - 1) * 360) / n) * Math.PI) / 180;
+  const tx = cx + R * Math.cos(a), ty = cy + R * Math.sin(a);
+  const tf = farbe(z.phase);
+  const heutePerle = `<circle class="heute-glanz" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(r * 2.4).toFixed(1)}" style="fill:${tf}"/>
+    <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(r * 1.7).toFixed(1)}" style="fill:${tf};stroke:var(--surface);stroke-width:3"/>`;
+  const name = INHALT.phasen[z.phase].name;
+  return `<svg class="kette" viewBox="0 0 320 320" role="img" aria-label="Zyklustag ${z.tag} von etwa ${L}, ${esc(name)}">
+    ${perlen}${heutePerle}
+    <text x="160" y="118" class="kette-klein" text-anchor="middle">${esc(opts.oben || 'Tag')}</text>
+    <text x="160" y="196" class="kette-zahl" text-anchor="middle">${z.tag}</text>
+    <text x="160" y="232" class="kette-phase" text-anchor="middle" style="fill:color-mix(in srgb, ${tf} 78%, var(--ink))">${esc(name)}</text>
+  </svg>`;
+}
+
+function legende() {
+  return `<ul class="legende" aria-label="Farben der Phasen">${INHALT.phasenReihenfolge
+    .map((p) => `<li><span class="perle-mini" style="background:${farbe(p)}"></span>${esc(INHALT.phasen[p].name)}</li>`)
+    .join('')}</ul>`;
+}
+
+function skala(label, wert, hinweis) {
+  const voll = Math.round(wert * 2) / 2;
+  let perlen = '';
+  for (let i = 1; i <= 5; i++) {
+    const cls = voll >= i ? 'voll' : voll >= i - 0.5 ? 'halb' : '';
+    perlen += `<span class="sk-perle ${cls}"></span>`;
+  }
+  return `<div class="skala"><span class="sk-label">${esc(label)}</span><span class="sk-perlen" aria-hidden="true">${perlen}</span><span class="sk-wort">${esc(hinweis || wort(wert))}</span></div>`;
+}
+
+function studienLinks(ids) {
+  if (!ids || !ids.length) return '';
+  return `<p class="quellen">${ids
+    .map((id) => INHALT.studien[id])
+    .filter(Boolean)
+    .map((s) => `<a href="https://doi.org/${esc(s.doi)}" target="_blank" rel="noopener">${esc(s.kurz)}</a>`)
+    .join(', ')}</p>`;
+}
+
+function staerkeBadge(k) {
+  const s = INHALT.staerke[k];
+  if (!s) return '';
+  return `<span class="badge badge-${k}" title="${esc(s.text)}">${esc(s.label)}</span>`;
+}
+
+function vorschauStreifen(a) {
+  return `<ol class="streifen">${a
+    .map((p, i) => {
+      const d = parse(p.datum);
+      const echt = periodeEcht(modellCache(), p.datum);
+      const istPeriode = p.phase === 'periode' || !!echt;
+      return `<li class="${i === 0 ? 'ist-heute' : ''}">
+        <span class="st-tag">${i === 0 ? 'Heute' : WT[d.getDay()]}</span>
+        <span class="st-perle ${istPeriode ? 'st-periode' : ''} ${p.fruchtbar ? 'st-fruchtbar' : ''}" style="background:${farbe(p.phase)}" title="${esc(INHALT.phasen[p.phase].name)}"></span>
+        <span class="st-zahl">${d.getDate()}</span>
+      </li>`;
+    })
+    .join('')}</ol>`;
+}
+
+let _mc = null, _mcKey = '';
+function modellCache() {
+  const sie = sieDaten();
+  const key = sie ? stabil(sie.perioden || []) + stabil(sie.zyklus || {}) + heute() : '';
+  if (key !== _mcKey) { _mc = modell(sie); _mcKey = key; }
+  return _mc;
+}
+let _pc = null, _pcKey = '';
+function persCache() {
+  const sie = sieDaten();
+  const key = _mcKey + (sie ? stabil(sie.eintraege || {}) : '');
+  if (key !== _pcKey) { _pc = persoenlich(sie, modellCache()); _pcKey = key; }
+  return _pc;
+}
+
+/* ---------- Icons ---------- */
+const ICON = {
+  heute: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="1.6"/><circle cx="18.9" cy="8" r="1.6"/><circle cx="18.9" cy="16" r="1.6"/><circle cx="12" cy="20" r="1.6"/><circle cx="5.1" cy="16" r="1.6"/><circle cx="5.1" cy="8" r="2.6"/></svg>',
+  kalender: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  essen: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="M3.5 11h17a8.5 8.5 0 0 1-17 0Z"/><path d="M9 7c0-1.5 1-2 1-3.5M13.5 7c0-1.5 1-2 1-3.5"/></svg>',
+  wissen: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z"/><path d="M12 6.5V19"/></svg>',
+  post: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg>',
+  tipps: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/></svg>',
+  zahnrad: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3"/></svg>',
+  foto: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><rect x="3" y="6" width="18" height="13" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8.5 6l1.5-2h4l1.5 2"/></svg>',
+  senden: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="M4 12 20 4l-5 16-3.5-6.5Z"/><path d="m11.5 13.5 3-3"/></svg>',
+  herz: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/></svg>',
+  zurueck: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="m14.5 6-6 6 6 6"/></svg>',
+  weiter: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="m9.5 6 6 6-6 6"/></svg>',
+  zu: '<svg viewBox="0 0 24 24" aria-hidden="true" class="strich"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+};
+
+/* ---------- Haupt-Render ---------- */
+function tabs() {
+  const liste = rolle() === 'sie'
+    ? [['heute', 'Heute'], ['kalender', 'Kalender'], ['essen', 'Essen'], ['wissen', 'Wissen'], ['post', 'Post']]
+    : [['heute', 'Heute'], ['kalender', 'Kalender'], ['tipps', 'Für ' + ihrName()], ['wissen', 'Wissen'], ['post', 'Post']];
+  const ungelesen = ungeleseneAnzahl();
+  return liste
+    .map(([id, label]) => `<button class="tab ${UI.tab === id ? 'aktiv' : ''}" data-action="tab" data-tab="${id}" ${UI.tab === id ? 'aria-current="page"' : ''}>
+      ${ICON[id]}<span>${esc(label)}</span>${id === 'post' && ungelesen ? `<b class="punkt" aria-label="${ungelesen} neu">${ungelesen}</b>` : ''}
+    </button>`)
+    .join('');
+}
+
+let renderWartet = false;
+function render(erzwingen) {
+  const aktiv = document.activeElement;
+  if (!erzwingen && aktiv && aktiv.closest && aktiv.closest('#inhalt') && aktiv.matches('input[type=text], input:not([type]), textarea')) {
+    renderWartet = true;
+    return;
+  }
+  renderWartet = false;
+  const app = $('#app');
+  if (!S.config || !S.config.fertig) {
+    app.classList.add('ohne-tabs');
+    $('#inhalt').innerHTML = onboarding();
+    $('#tabs').innerHTML = '';
+    kopfAktualisieren();
+    return;
+  }
+  app.classList.remove('ohne-tabs');
+  const views = { heute: rolle() === 'sie' ? heuteSie : heuteEr, kalender: kalender, essen: essen, tipps: tipps, wissen: wissen, post: post };
+  const fn = views[UI.tab] || views.heute;
+  $('#inhalt').innerHTML = fn();
+  $('#tabs').innerHTML = tabs();
+  kopfAktualisieren();
+  fotosEinsetzen();
+  if (UI.tab === 'post') {
+    const liste = $('.post-liste');
+    if (liste) liste.scrollIntoView({ block: 'end' });
+    alsGelesenMarkieren();
+  }
+  try { if ('setAppBadge' in navigator) { const n = ungeleseneAnzahl(); n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch {}
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (renderWartet) render(); }, 600));
+
+function kopfAktualisieren() {
+  const p = $('#sync-punkt');
+  if (!p) return;
+  const st = UI.syncStatus;
+  p.dataset.status = st;
+  const t = { aus: 'Nur auf diesem Gerät', laeuft: 'Synchronisiert …', ok: 'Synchron', fehler: 'Sync-Fehler' }[st];
+  p.setAttribute('aria-label', `Einstellungen. ${t}`);
+  p.title = t;
+}
+
+/* ---------- Onboarding ---------- */
+function onboarding() {
+  const ob = UI.ob || (UI.ob = { schritt: 'start', freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false } });
+  const s = ob.schritt;
+  if (s === 'start') {
+    return `<section class="ob">
+      <div class="ob-kette">${perlenkette({ tag: 9, laenge: 28, P: 5, O: 15, phase: 'follikel' }, { oben: 'Tag' })}</div>
+      <h1 class="ob-titel">Mausi</h1>
+      <p class="ob-text">Euer gemeinsamer Zyklus-Kalender. Sie sieht, was ihrem Körper gerade guttut. Er sieht, wie es ihr wahrscheinlich geht und wie er helfen kann. Alles bleibt privat zwischen euch beiden.</p>
+      <div class="ob-wahl">
+        <button class="knopf gross" data-action="ob-rolle" data-rolle="sie"><strong>Ich bin sie</strong><span>Ich trage meinen Zyklus ein</span></button>
+        <button class="knopf gross zweit" data-action="ob-rolle" data-rolle="er"><strong>Ich bin er</strong><span>Ich schaue mit und unterstütze</span></button>
+      </div>
+      <button class="link" data-action="ob-schritt" data-schritt="code">Ich habe einen Verbindungscode</button>
+    </section>`;
+  }
+  if (s === 'code') {
+    return `<section class="ob">
+      <button class="zurueck" data-action="ob-schritt" data-schritt="start">${ICON.zurueck}Zurück</button>
+      <h1 class="ob-titel klein">Verbindungscode</h1>
+      <p class="ob-text">Dein Partner kann in seinen Einstellungen unter „Einladen“ einen Code für dich erstellen. Füge ihn hier ein.</p>
+      <label class="feld"><span>Code</span><textarea id="ob-code" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="M1.…">${esc(ob.code || '')}</textarea></label>
+      <p class="fehler" role="alert">${esc(ob.fehler || '')}</p>
+      <button class="knopf" data-action="ob-code">Verbinden</button>
+    </section>`;
+  }
+  if (s === 'namen') {
+    const sie = ob.rolle === 'sie';
+    return `<section class="ob">
+      <button class="zurueck" data-action="ob-schritt" data-schritt="start">${ICON.zurueck}Zurück</button>
+      <h1 class="ob-titel klein">Wie heißt ihr?</h1>
+      <label class="feld"><span>Dein Name</span><input id="ob-name" type="text" autocomplete="given-name" value="${esc(ob.name || '')}"></label>
+      <label class="feld"><span>${sie ? 'Sein Name' : 'Ihr Name'}</span><input id="ob-partner" type="text" value="${esc(ob.partner ?? (sie ? '' : 'Mausi'))}"></label>
+      <button class="knopf" data-action="ob-namen">Weiter</button>
+    </section>`;
+  }
+  if (s === 'periode') {
+    return `<section class="ob">
+      <h1 class="ob-titel klein">Dein Zyklus</h1>
+      <p class="ob-text">Damit die App weiß, wo du gerade bist. Ungefähr reicht, du kannst alles später ändern.</p>
+      <label class="feld"><span>Wann hat deine letzte Periode begonnen?</span><input id="ob-start" type="date" max="${heute()}" value="${esc(ob.start || '')}"></label>
+      <div class="zwei-felder">
+        <label class="feld"><span>Zykluslänge (Tage)</span><input id="ob-laenge" type="number" inputmode="numeric" min="18" max="60" value="${ob.laenge || 28}"></label>
+        <label class="feld"><span>Periode dauert (Tage)</span><input id="ob-dauer" type="number" inputmode="numeric" min="1" max="12" value="${ob.dauer || 5}"></label>
+      </div>
+      <p class="klein-text">Weißt du es nicht genau? 28 und 5 sind ein guter Start. Nach ein, zwei Zyklen rechnet die App mit deinen echten Werten.</p>
+      <p class="fehler" role="alert">${esc(ob.fehler || '')}</p>
+      <button class="knopf" data-action="ob-periode">Weiter</button>
+    </section>`;
+  }
+  if (s === 'freigabe') {
+    const p = ob.partner || partnerName() || 'er';
+    return `<section class="ob">
+      <h1 class="ob-titel klein">Was darf ${esc(p)} sehen?</h1>
+      <p class="ob-text">Du entscheidest. Das kannst du jederzeit in den Einstellungen ändern.</p>
+      ${freigabeSchalter(ob.freigabe, 'ob-frei')}
+      <button class="knopf" data-action="ob-freigabe">Weiter</button>
+    </section>`;
+  }
+  if (s === 'sync') {
+    return `<section class="ob">
+      <h1 class="ob-titel klein">Mit ${rolle() === 'sie' || ob.rolle === 'sie' ? 'ihm' : 'ihr'} verbinden</h1>
+      <p class="ob-text">Eure Daten liegen in eurem privaten GitHub-Repo. Hast du einen Verbindungscode bekommen? Dann nimm den, das ist am einfachsten.</p>
+      ${verbindenFormular(ob)}
+      <button class="link" data-action="ob-fertig">Später verbinden${ob.rolle === 'er' ? ' (du siehst dann noch nichts von ihr)' : ''}</button>
+    </section>`;
+  }
+  return '';
+}
+
+function freigabeSchalter(f, prefix) {
+  const punkte = [
+    ['zyklus', 'Zyklus und Phase', 'Wo du im Zyklus bist und die Vorschau'],
+    ['stimmung', 'Stimmung und Energie', 'Deine Einträge von heute'],
+    ['lust', 'Lust', 'Prognose und deine Einträge'],
+    ['symptome', 'Beschwerden', 'Krämpfe, Kopfschmerzen und so weiter'],
+    ['notizen', 'Notizen', 'Deine freien Notizen im Tagebuch'],
+  ];
+  return `<div class="schalter-liste">${punkte
+    .map(([k, t, u]) => `<label class="schalter"><span><strong>${esc(t)}</strong><small>${esc(u)}</small></span>
+      <input type="checkbox" role="switch" data-feld="${prefix}" data-key="${k}" ${f[k] ? 'checked' : ''}></label>`)
+    .join('')}</div>
+    <p class="klein-text">Deine Wünsche für den Tag und eure Nachrichten sieht er immer, die sind ja für ihn.</p>`;
+}
+
+function verbindenFormular(ob = {}) {
+  const c = S.config?.sync || {};
+  return `<div class="verbinden">
+    <label class="feld"><span>Verbindungscode</span><textarea id="vb-code" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="M1.…"></textarea></label>
+    <details class="manuell" ${ob.manuell ? 'open' : ''}>
+      <summary>Oder selbst eintragen</summary>
+      <label class="feld"><span>GitHub-Name des Repo-Besitzers</span><input id="vb-owner" type="text" autocapitalize="off" autocomplete="off" value="${esc(c.owner || '')}"></label>
+      <label class="feld"><span>Name des privaten Repos</span><input id="vb-repo" type="text" autocapitalize="off" autocomplete="off" value="${esc(c.repo || 'Mausi')}"></label>
+      <label class="feld"><span>Token</span><input id="vb-token" type="password" autocomplete="off" value=""></label>
+      <div class="zwei-felder">
+        <label class="feld"><span>Branch</span><input id="vb-branch" type="text" autocapitalize="off" value="${esc(c.branch || 'daten')}"></label>
+        <label class="feld"><span>Ordner</span><input id="vb-pfad" type="text" autocapitalize="off" value="${esc(c.pfad || 'daten')}"></label>
+      </div>
+      <p class="klein-text">Der Token braucht nur Zugriff auf dieses eine Repo mit „Contents: Read and write“. Wie das geht, steht in der Anleitung im Repo.</p>
+    </details>
+    <p class="fehler" role="alert" id="vb-fehler">${esc(ob.fehler || '')}</p>
+    <button class="knopf" data-action="verbinden">Verbinden</button>
+  </div>`;
+}
+
+/* ---------- Heute: sie ---------- */
+function heuteSie() {
+  const sie = S.eigen;
+  const m = modellCache();
+  const h = heute();
+  let html = postHinweis();
+  if (!m || !m.starts.length) {
+    html += `<section class="block">
+      <h2>Wann hat deine letzte Periode begonnen?</h2>
+      <label class="feld"><span>Datum</span><input id="erst-start" type="date" max="${h}"></label>
+      <button class="knopf" data-action="erst-periode">Speichern</button>
+    </section>`;
+    return html + wunschBlock() + checkinBlock(h);
+  }
+  const z = zyklusAm(m, h);
+  const pers = persCache();
+  const p = prognose(m, pers, h);
+  const np = naechstePeriode(m);
+  const inPeriode = periodeEcht(m, h);
+  const offen = inPeriode && !inPeriode.ende;
+  const ph = INHALT.phasen[z.phase];
+
+  html += `<section class="held">
+    ${perlenkette(z)}
+    <p class="held-satz">${z.verspaetet ? 'Deine Periode lässt auf sich warten.' : esc(ph.kurz)}
+      ${np && !z.verspaetet ? `<br><span class="leise">Nächste Periode ${np.in <= 2 ? relativ(np.in) : 'in etwa ' + np.in + ' Tagen'}.</span>` : ''}</p>
+    <div class="held-knoepfe">
+      ${offen ? `<button class="knopf" data-action="periode-ende" data-datum="${h}">Periode ist vorbei</button>`
+        : `<button class="knopf" data-action="periode-start" data-datum="${h}">Periode hat heute begonnen</button>`}
+      <button class="knopf zweit" data-action="periode-anderer-tag">Anderer Tag</button>
+    </div>
+  </section>`;
+
+  html += `<section class="block">
+    <h2>So fühlst du dich wahrscheinlich</h2>
+    ${skala('Energie', p.energie)}${skala('Stimmung', p.stimmung)}${skala('Lust', p.lust)}
+    <p>${esc(ph.gefuehlSie)}</p>
+    <p class="klein-text">${pers.anzahl >= 10 ? `Berechnet aus dem typischen Verlauf und ${pers.anzahl} deiner Einträge.` : 'Typischer Verlauf. Je mehr du einträgst, desto mehr passt sich die Vorschau an dich an.'}</p>
+  </section>`;
+
+  const a = ausblick(m, pers, 7);
+  const hw = hinweise(m, pers, false);
+  html += `<section class="block">
+    <h2>Die nächsten Tage</h2>
+    ${vorschauStreifen(a)}
+    ${hw.length ? `<ul class="hinweise">${hw.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+  </section>`;
+
+  html += checkinBlock(h) + wunschBlock();
+
+  const tipps = ph.fuerSie || [];
+  if (tipps.length) {
+    const t = tipps[parse(h).getDate() % tipps.length];
+    html += `<section class="block">
+      <h2>Für heute</h2>
+      <article class="tipp"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>
+      <button class="link" data-action="tab" data-tab="wissen">Mehr aus der Forschung</button>
+    </section>`;
+  }
+  const g = ph.gerichte || [];
+  if (g.length) {
+    html += `<section class="block">
+      <h2>Passt heute auf den Teller</h2>
+      <ul class="gerichte">${g.slice(0, 2).map(gericht).join('')}</ul>
+      <button class="link" data-action="tab" data-tab="essen">Warum und was noch</button>
+    </section>`;
+  }
+  return html;
+}
+
+function gericht(g) {
+  return `<li><strong>${esc(g.name)}</strong><span>${esc(g.text)}</span>${(g.tags || []).length ? `<span class="tags">${g.tags.map((t) => `<em>${esc(INHALT.naehrstoffe[t]?.name || t)}</em>`).join('')}</span>` : ''}</li>`;
+}
+
+function postHinweis() {
+  const n = ungeleseneAnzahl();
+  if (!n) return '';
+  const letzte = (S.partner?.nachrichten || []).filter((x) => !x.geloescht && !S.eigen.gelesen?.[x.id]).pop();
+  return `<button class="post-hinweis" data-action="tab" data-tab="post">
+    ${letzte?.foto ? `<img data-foto="${esc(letzte.foto)}" alt="">` : `<span class="ph-herz">${ICON.herz}</span>`}
+    <span><strong>${n === 1 ? 'Neue Nachricht' : n + ' neue Nachrichten'} von ${esc(partnerName())}</strong>${letzte?.text ? `<small>${esc(letzte.text.slice(0, 60))}</small>` : ''}</span>
+  </button>`;
+}
+
+const STIMMUNG = ['😣', '😕', '😐', '🙂', '😊'];
+function checkinBlock(datum, imSheet) {
+  const e = S.eigen.eintraege?.[datum] || {};
+  const m = modellCache();
+  const istPeriode = periodeEcht(m, datum);
+  const wahl = (feld, werte, labels) => `<div class="wahl" role="radiogroup" aria-label="${esc(feld)}">${werte
+    .map((v, i) => `<button role="radio" aria-checked="${e[feld] === v}" class="wahl-knopf ${e[feld] === v ? 'an' : ''}" data-action="checkin" data-datum="${datum}" data-feld="${feld}" data-wert="${v}">${labels[i]}</button>`)
+    .join('')}</div>`;
+  return `<section class="block checkin" id="checkin">
+    <h2>${imSheet ? 'Eintrag' : datum === heute() ? 'Wie geht’s dir heute?' : 'Eintrag für ' + esc(datumLang(datum))}</h2>
+    <div class="ci-zeile"><span class="ci-label">Stimmung</span>${wahl('stimmung', [1, 2, 3, 4, 5], STIMMUNG.map((s, i) => `<span aria-label="${i + 1} von 5">${s}</span>`))}</div>
+    <div class="ci-zeile"><span class="ci-label">Energie</span>${wahl('energie', [1, 2, 3, 4, 5], ['1', '2', '3', '4', '5'])}</div>
+    <div class="ci-zeile"><span class="ci-label">Lust</span>${wahl('lust', [1, 2, 3, 4, 5], ['1', '2', '3', '4', '5'])}</div>
+    <div class="ci-zeile"><span class="ci-label">Schmerzen</span>${wahl('schmerz', [0, 1, 2, 3], ['keine', 'leicht', 'mittel', 'stark'])}</div>
+    ${istPeriode ? `<div class="ci-zeile"><span class="ci-label">Blutung</span>${wahl('blutung', [1, 2, 3], ['leicht', 'mittel', 'stark'])}</div>` : ''}
+    <div class="chips">${INHALT.symptome
+      .map((s) => `<button class="chip ${(e.symptome || []).includes(s) ? 'an' : ''}" aria-pressed="${(e.symptome || []).includes(s)}" data-action="symptom" data-datum="${datum}" data-wert="${esc(s)}">${esc(s)}</button>`)
+      .join('')}</div>
+    <label class="feld"><span>Notiz${S.eigen.freigabe?.notizen ? '' : ' (nur für dich)'}</span><textarea rows="2" data-feld="notiz" data-datum="${datum}">${esc(e.notiz || '')}</textarea></label>
+  </section>`;
+}
+
+function wunschBlock() {
+  const w = S.eigen.wunsch && S.eigen.wunsch.datum === heute() ? S.eigen.wunsch : { liste: [], text: '' };
+  return `<section class="block wunsch">
+    <h2>Heute wünsche ich mir</h2>
+    <p class="klein-text">Sieht ${esc(partnerName())} sofort in seiner App.</p>
+    <div class="chips">${INHALT.wuensche
+      .map((x) => `<button class="chip ${w.liste.includes(x) ? 'an' : ''}" aria-pressed="${w.liste.includes(x)}" data-action="wunsch" data-wert="${esc(x)}">${esc(x)}</button>`)
+      .join('')}</div>
+    <label class="feld"><span>Oder in deinen Worten</span><input type="text" data-feld="wunsch-text" value="${esc(w.text || '')}" maxlength="140"></label>
+  </section>`;
+}
+
+/* ---------- Heute: er ---------- */
+function heuteEr() {
+  const sie = S.partner;
+  const name = ihrName();
+  if (!sie) {
+    return `<section class="leer">
+      <h2>Noch nichts von ${esc(name)} da</h2>
+      <p>${verbunden() ? `Sobald ${esc(name)} die App eingerichtet und verbunden hat, siehst du hier, wo sie in ihrem Zyklus ist.` : 'Verbinde die App zuerst mit eurem privaten Repo.'}</p>
+      ${verbunden() ? `<button class="knopf zweit" data-action="sync-jetzt">Jetzt nachsehen</button>` : `<button class="knopf" data-action="einstellungen">Verbinden</button>`}
+    </section>`;
+  }
+  const f = sie.freigabe || {};
+  const h = heute();
+  let html = postHinweis();
+  const w = sie.wunsch && sie.wunsch.datum === h && ((sie.wunsch.liste || []).length || sie.wunsch.text) ? sie.wunsch : null;
+  if (w) {
+    html += `<section class="wunsch-er">
+      <p class="we-titel">${esc(name)} wünscht sich heute</p>
+      ${(w.liste || []).length ? `<p class="we-liste">${w.liste.map(esc).join(', ')}</p>` : ''}
+      ${w.text ? `<p class="we-text">„${esc(w.text)}“</p>` : ''}
+    </section>`;
+  }
+  if (f.zyklus === false) {
+    return html + `<section class="leer"><h2>Zyklus nicht freigegeben</h2><p>${esc(name)} hat ihren Zyklus gerade nicht für dich freigegeben. Nachrichten und Wünsche funktionieren trotzdem.</p></section>` + gruesseBlock();
+  }
+  const m = modellCache();
+  if (!m || !m.starts.length) {
+    return html + `<section class="leer"><h2>${esc(name)} hat noch keine Periode eingetragen</h2><p>Sobald sie das tut, siehst du hier, wo sie gerade ist.</p></section>` + gruesseBlock();
+  }
+  const z = zyklusAm(m, h);
+  const pers = persCache();
+  const p = prognose(m, pers, h);
+  const ph = INHALT.phasen[z.phase];
+  const np = naechstePeriode(m);
+
+  html += `<section class="held">
+    ${perlenkette(z, { oben: name + ' ist an Tag' })}
+    <p class="held-satz">${z.verspaetet ? 'Ihre Periode lässt auf sich warten.' : esc(ph.kurz)}
+      ${np && !z.verspaetet ? `<br><span class="leise">Nächste Periode ${np.in <= 2 ? relativ(np.in) : 'in etwa ' + np.in + ' Tagen'}.</span>` : ''}</p>
+    ${legende()}
+  </section>`;
+
+  const e = sie.eintraege?.[h];
+  let echt = '';
+  if (e && (f.stimmung || f.lust || f.symptome || f.notizen)) {
+    const teile = [];
+    if (f.stimmung && e.stimmung) teile.push(`Stimmung ${STIMMUNG[e.stimmung - 1]}`);
+    if (f.stimmung && e.energie) teile.push(`Energie ${e.energie} von 5`);
+    if (f.lust && e.lust) teile.push(`Lust ${e.lust} von 5`);
+    if (f.symptome && typeof e.schmerz === 'number') teile.push(`Schmerzen: ${['keine', 'leicht', 'mittel', 'stark'][e.schmerz]}`);
+    const sym = f.symptome && (e.symptome || []).length ? `<p class="chips statisch">${e.symptome.map((s) => `<span class="chip an">${esc(s)}</span>`).join('')}</p>` : '';
+    const notiz = f.notizen && e.notiz ? `<p class="we-text">„${esc(e.notiz)}“</p>` : '';
+    if (teile.length || sym || notiz) echt = `<div class="echt"><p class="echt-titel">Heute eingetragen</p><p>${teile.map(esc).join(' · ')}</p>${sym}${notiz}</div>`;
+  }
+  html += `<section class="block">
+    <h2>So geht’s ${esc(name)} wahrscheinlich</h2>
+    ${echt}
+    ${skala('Energie', p.energie)}${skala('Stimmung', p.stimmung)}${f.lust ? skala('Lust', p.lust) : ''}
+    <p>${esc(ph.gefuehlEr.replace('{name}', name))}</p>
+    ${f.lust ? `<p class="leise">${esc(ph.lustEr)}</p>` : ''}
+  </section>`;
+
+  const tipps = tippsFuerHeute(sie, z, e, w);
+  html += `<section class="block">
+    <h2>Was du heute tun kannst</h2>
+    ${tipps.map((t) => `<article class="tipp ${t.dringend ? 'dringend' : ''}"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>`).join('')}
+    <button class="link" data-action="tab" data-tab="tipps">Alle Tipps für diese Phase</button>
+  </section>`;
+
+  const a = ausblick(m, pers, 7);
+  const hw = hinweise(m, pers, true);
+  html += `<section class="block">
+    <h2>Die nächsten Tage</h2>
+    ${vorschauStreifen(a)}
+    ${hw.length ? `<ul class="hinweise">${hw.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+  </section>`;
+
+  html += gruesseBlock();
+  const g = ph.gerichte || [];
+  if (g.length) {
+    html += `<section class="block">
+      <h2>Koch ihr was</h2>
+      <ul class="gerichte">${g.slice(0, 2).map(gericht).join('')}</ul>
+    </section>`;
+  }
+  return html;
+}
+
+function tippsFuerHeute(sie, z, e, w) {
+  const f = sie.freigabe || {};
+  const out = [];
+  if (w) for (const x of w.liste || []) if (INHALT.wunschTipps[x]) out.push({ titel: 'Ihr Wunsch: ' + x, text: INHALT.wunschTipps[x], dringend: true });
+  if (e && f.symptome) {
+    for (const s of e.symptome || []) if (INHALT.reaktionen[s]) out.push({ ...INHALT.reaktionen[s], dringend: true });
+    if (e.schmerz >= 2 && !(e.symptome || []).includes('Krämpfe')) out.push({ ...INHALT.reaktionen['Krämpfe'], titel: 'Sie hat Schmerzen', dringend: true });
+  }
+  if (e && f.stimmung) {
+    if (e.energie && e.energie <= 2 && !(e.symptome || []).includes('Müde')) out.push({ ...INHALT.reaktionen['Müde'], titel: 'Wenig Energie heute' });
+    if (e.stimmung && e.stimmung <= 2 && !(e.symptome || []).includes('Traurig')) out.push({ titel: 'Nicht ihr bester Tag', text: 'Frag: „Willst du reden oder lieber abgelenkt werden?“ Und dann mach genau das.' });
+  }
+  const phasenTipps = (INHALT.phasen[z.phase].fuerIhn || []).filter((t) => !(t.lust && f.lust === false));
+  const start = parse(heute()).getDate() % Math.max(1, phasenTipps.length);
+  for (let i = 0; i < phasenTipps.length && out.length < 4; i++) out.push(phasenTipps[(start + i) % phasenTipps.length]);
+  return out.slice(0, 5);
+}
+
+function gruesseBlock() {
+  return `<section class="block">
+    <h2>Schick ${esc(ihrName())} was Liebes</h2>
+    <div class="chips">${INHALT.gruesse.map((g) => `<button class="chip" data-action="gruss" data-wert="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+    <button class="knopf zweit" data-action="tab" data-tab="post">${ICON.foto}Foto oder eigene Nachricht</button>
+  </section>`;
+}
+
+/* ---------- Kalender ---------- */
+function kalender() {
+  const m = modellCache();
+  const sie = sieDaten();
+  const [y, mo] = UI.monat.split('-').map(Number);
+  const erster = new Date(y, mo - 1, 1);
+  const versatz = (erster.getDay() + 6) % 7;
+  const tage = new Date(y, mo, 0).getDate();
+  const h = heute();
+  const erIstEr = rolle() === 'er';
+  const f = sie?.freigabe || {};
+  const versteckt = erIstEr && f.zyklus === false;
+  let zellen = '';
+  for (let i = 0; i < versatz; i++) zellen += '<span class="kz leer-zelle"></span>';
+  for (let d = 1; d <= tage; d++) {
+    const ds = `${y}-${pad(mo)}-${pad(d)}`;
+    let cls = 'kz';
+    let stil = '';
+    let label = datumLang(ds);
+    if (!versteckt && m) {
+      const echt = ds <= h ? periodeEcht(m, ds) : null;
+      const z = zyklusAm(m, ds);
+      if (echt) { cls += ' k-periode'; label += ', Periode'; }
+      else if (z && z.tag <= z.P && (z.art === 'prognose' || ds > h)) { cls += ' k-prognose'; label += ', Periode erwartet'; }
+      else if (z && z.fruchtbar && !z.verspaetet) { cls += ' k-fruchtbar'; label += ', fruchtbar'; }
+      if (z && z.eisprungTag && !z.verspaetet) { cls += ' k-eisprung'; label += ', Eisprung geschätzt'; }
+      if (z && !echt) stil = `--pf:${farbe(z.phase)}`;
+    }
+    if (ds === h) { cls += ' k-heute'; label += ', heute'; }
+    const e = sie?.eintraege?.[ds];
+    const hatEintrag = e && !e.geloescht && (!erIstEr || f.stimmung || f.symptome || f.lust);
+    zellen += `<button class="${cls}" style="${stil}" data-action="tag" data-datum="${ds}" aria-label="${esc(label)}"><span>${d}</span>${hatEintrag ? '<i class="k-punkt"></i>' : ''}</button>`;
+  }
+  let html = `<section class="block kalender">
+    <div class="k-kopf">
+      <button class="rund" data-action="monat" data-schritt="-1" aria-label="Vorheriger Monat">${ICON.zurueck}</button>
+      <h2>${MONATE[mo - 1]} ${y}</h2>
+      <button class="rund" data-action="monat" data-schritt="1" aria-label="Nächster Monat">${ICON.weiter}</button>
+    </div>
+    <div class="k-wt">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((t) => `<span>${t}</span>`).join('')}</div>
+    <div class="k-gitter">${zellen}</div>
+    <ul class="k-legende">
+      <li><span class="kl kl-periode"></span>Periode</li>
+      <li><span class="kl kl-prognose"></span>Periode erwartet</li>
+      <li><span class="kl kl-fruchtbar"></span>Fruchtbare Tage</li>
+      <li><span class="kl kl-eisprung"></span>Eisprung (geschätzt)</li>
+    </ul>
+    ${UI.monat !== h.slice(0, 7) ? `<button class="link" data-action="monat-heute">Zurück zu heute</button>` : ''}
+  </section>`;
+  if (m && !versteckt) {
+    html += `<section class="block">
+      <h2>${erIstEr ? 'Ihr Zyklus' : 'Dein Zyklus'} in Zahlen</h2>
+      <dl class="zahlen">
+        <div><dt>Zykluslänge</dt><dd>${m.L} Tage</dd></div>
+        <div><dt>Periode</dt><dd>${m.P} Tage</dd></div>
+        <div><dt>Perioden eingetragen</dt><dd>${m.starts.length}</dd></div>
+        ${m.n >= 2 ? `<div><dt>Schwankung</dt><dd>${m.min}–${m.max} Tage</dd></div>` : ''}
+      </dl>
+      <p class="klein-text">${m.n >= 1 ? `Berechnet aus ${m.n === 1 ? 'einem vollständigen Zyklus' : m.n + ' vollständigen Zyklen'}.` : 'Noch geschätzt. Ab der zweiten eingetragenen Periode rechnet die App mit echten Werten.'} Den Eisprung kann ein Kalender nur schätzen, er verschiebt sich oft um mehrere Tage.</p>
+    </section>`;
+  }
+  if (!erIstEr) {
+    const per = (S.eigen.perioden || []).filter((p) => !p.geloescht).sort((a, b) => (a.start < b.start ? 1 : -1));
+    html += `<section class="block">
+      <h2>Deine Perioden</h2>
+      ${per.length ? `<ul class="perioden">${per
+        .slice(0, 12)
+        .map((p) => `<li><button data-action="periode-bearbeiten" data-id="${esc(p.id)}"><span>${esc(datumKurz(p.start))}${p.ende ? ' bis ' + esc(datumKurz(p.ende)) : ', läuft noch'}</span><span class="leise">${p.ende ? tageZwischen(p.start, p.ende) + 1 + ' Tage' : ''}</span></button></li>`)
+        .join('')}</ul>` : '<p>Noch keine Perioden eingetragen.</p>'}
+      <button class="knopf zweit" data-action="periode-nachtragen">Periode nachtragen</button>
+    </section>`;
+  }
+  return html;
+}
+
+function tagSheet(datum) {
+  const m = modellCache();
+  const sie = sieDaten();
+  const erIstEr = rolle() === 'er';
+  const f = sie?.freigabe || {};
+  const z = m && !(erIstEr && f.zyklus === false) ? zyklusAm(m, datum) : null;
+  const echt = m ? periodeEcht(m, datum) : null;
+  let html = `<h2>${esc(datumLang(datum))}</h2>`;
+  if (z) {
+    html += `<p class="sheet-unter"><span class="perle-mini" style="background:${farbe(z.phase)}"></span>Tag ${z.tag}, ${esc(INHALT.phasen[z.phase].name)}${z.art === 'prognose' || datum > heute() ? ' (Prognose)' : ''}${z.fruchtbar && !z.verspaetet ? ', fruchtbar' : ''}${z.eisprungTag ? ', Eisprung geschätzt' : ''}</p>`;
+  }
+  if (!erIstEr) {
+    if (datum <= heute()) {
+      const knoepfe = [];
+      const startHier = (S.eigen.perioden || []).find((p) => !p.geloescht && p.start === datum);
+      if (startHier) knoepfe.push(`<button class="knopf zweit" data-action="periode-bearbeiten" data-id="${esc(startHier.id)}">Diese Periode bearbeiten</button>`);
+      else if (echt) knoepfe.push(`<button class="knopf zweit" data-action="periode-ende" data-datum="${datum}">Periode endete an diesem Tag</button>`);
+      else knoepfe.push(`<button class="knopf zweit" data-action="periode-start" data-datum="${datum}">Periode begann an diesem Tag</button>`);
+      html += `<div class="sheet-knoepfe">${knoepfe.join('')}</div>`;
+      html += checkinBlock(datum, true);
+    } else {
+      html += `<p>Für Tage in der Zukunft kannst du noch nichts eintragen.</p>`;
+    }
+  } else {
+    const e = sie?.eintraege?.[datum];
+    if (e && !e.geloescht) {
+      const teile = [];
+      if (f.stimmung && e.stimmung) teile.push(`Stimmung ${STIMMUNG[e.stimmung - 1]}`);
+      if (f.stimmung && e.energie) teile.push(`Energie ${e.energie} von 5`);
+      if (f.lust && e.lust) teile.push(`Lust ${e.lust} von 5`);
+      if (f.symptome && typeof e.schmerz === 'number') teile.push(`Schmerzen: ${['keine', 'leicht', 'mittel', 'stark'][e.schmerz]}`);
+      if (teile.length) html += `<p>${teile.map(esc).join(' · ')}</p>`;
+      if (f.symptome && (e.symptome || []).length) html += `<p class="chips statisch">${e.symptome.map((s) => `<span class="chip an">${esc(s)}</span>`).join('')}</p>`;
+      if (f.notizen && e.notiz) html += `<p class="we-text">„${esc(e.notiz)}“</p>`;
+    } else if (datum <= heute()) {
+      html += `<p class="leise">Kein Eintrag an diesem Tag.</p>`;
+    }
+  }
+  return html;
+}
+
+/* ---------- Essen (sie) ---------- */
+function phasenWahl(aktiv, action) {
+  return `<div class="phasen-wahl" role="tablist">${INHALT.phasenReihenfolge
+    .map((p) => `<button role="tab" aria-selected="${p === aktiv}" class="pw ${p === aktiv ? 'an' : ''}" style="--pf:${farbe(p)}" data-action="${action}" data-phase="${p}"><span class="perle-mini" style="background:${farbe(p)}"></span>${esc(INHALT.phasen[p].name)}</button>`)
+    .join('')}</div>`;
+}
+function aktuellePhase() {
+  if (rolle() === 'er' && sieDaten()?.freigabe?.zyklus === false) return 'periode';
+  const m = modellCache();
+  const z = m ? zyklusAm(m, heute()) : null;
+  return z ? (z.phase === 'spaet' ? 'vorher' : z.phase) : 'periode';
+}
+function essen() {
+  const ph = UI.essenPhase || aktuellePhase();
+  const p = INHALT.phasen[ph];
+  const jetztPh = aktuellePhase();
+  return `<section class="block">
+    <h1 class="seiten-titel">Essen nach Zyklus</h1>
+    ${phasenWahl(ph, 'essen-phase')}
+    <p class="leise">${ph === jetztPh ? 'Deine Phase gerade.' : 'Zum Vorausplanen.'}</p>
+    <p class="einleitung">${esc(p.essenText)}</p>
+  </section>
+  <section class="block">
+    <h2>Passt jetzt besonders</h2>
+    ${p.essen.map((k) => naehrstoffKarte(k)).join('')}
+  </section>
+  ${p.gerichte.length ? `<section class="block"><h2>Ideen</h2><ul class="gerichte">${p.gerichte.map(gericht).join('')}</ul></section>` : ''}
+  <section class="block ehrlich">
+    <h2>Ehrlich gesagt</h2>
+    <p>${esc(INHALT.ehrlich)}</p>
+    <p class="klein-text">Tageswerte: Referenzwerte der Deutschen Gesellschaft für Ernährung (DGE/ÖGE, 2024) für Frauen von 25 bis 50 Jahren mit Periode. Nahrungsergänzung nur nach Rücksprache mit Ärztin oder Arzt.</p>
+  </section>`;
+}
+function naehrstoffKarte(k) {
+  const n = INHALT.naehrstoffe[k];
+  if (!n) return '';
+  return `<article class="naehrstoff">
+    <header><h3>${esc(n.name)}</h3><span class="wert">${esc(n.wert)}<small>${n.wert.includes('kein') ? '' : ' pro Tag'}</small></span></header>
+    <p>${esc(n.warum)}</p>
+    <p class="chips statisch">${n.quellen.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</p>
+    ${n.tipp ? `<p class="leise">${esc(n.tipp)}</p>` : ''}
+    ${studienLinks(n.studien)}
+  </article>`;
+}
+
+/* ---------- Tipps (er) ---------- */
+function tipps() {
+  const ph = UI.tippsPhase || aktuellePhase();
+  const p = INHALT.phasen[ph];
+  const name = ihrName();
+  return `<section class="block">
+    <h1 class="seiten-titel">Für ${esc(name)}</h1>
+    ${phasenWahl(ph, 'tipps-phase')}
+    <p class="einleitung">${esc(p.koerper)}</p>
+    <p>${esc(p.gefuehlEr.replace('{name}', name))}</p>
+    ${(sieDaten()?.freigabe || {}).lust !== false ? `<p class="leise">${esc(p.lustEr)}</p>` : ''}
+  </section>
+  <section class="block">
+    <h2>Was hilft</h2>
+    ${p.fuerIhn.filter((t) => !(t.lust && (sieDaten()?.freigabe || {}).lust === false)).map((t) => `<article class="tipp"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>`).join('')}
+  </section>
+  ${p.gerichte.length ? `<section class="block"><h2>Koch ihr was</h2><p class="leise">${esc(p.essenText)}</p><ul class="gerichte">${p.gerichte.map(gericht).join('')}</ul></section>` : ''}
+  <section class="block">
+    <h2>Wenn sie …</h2>
+    <div class="aufklapp">${Object.entries(INHALT.reaktionen)
+      .map(([k, r]) => `<details><summary>${esc(k)}</summary><p>${esc(r.text)}</p>${studienLinks(r.studien)}</details>`)
+      .join('')}</div>
+  </section>`;
+}
+
+/* ---------- Wissen ---------- */
+function wissen() {
+  const ph = aktuellePhase();
+  const filter = UI.wissenFilter;
+  let karten = INHALT.wissen.slice();
+  if (filter === 'jetzt') karten = karten.filter((k) => !k.phasen.length || k.phasen.includes(ph));
+  else if (filter !== 'alle') karten = karten.filter((k) => k.phasen.includes(filter));
+  if (rolle() === 'er') karten.sort((a, b) => (b.rolle === 'beide') - (a.rolle === 'beide'));
+  const pills = [['jetzt', 'Passt gerade'], ['alle', 'Alle'], ...INHALT.phasenReihenfolge.map((p) => [p, INHALT.phasen[p].name])];
+  return `<section class="block">
+    <h1 class="seiten-titel">Aus der Forschung</h1>
+    <p class="einleitung">Einfach erklärt, mit Quelle. Die Kennzeichnung zeigt, wie sicher ein Ergebnis ist.</p>
+    <div class="phasen-wahl">${pills.map(([k, l]) => `<button class="pw ${filter === k ? 'an' : ''}" aria-pressed="${filter === k}" data-action="wissen-filter" data-wert="${k}">${esc(l)}</button>`).join('')}</div>
+  </section>
+  <section class="karten">
+    ${karten
+      .map((k) => `<article class="wissen-karte">
+        <header>${staerkeBadge(k.staerke)}<h2>${esc(k.titel)}</h2></header>
+        <p>${esc(k.text)}</p>
+        <p class="fazit">${esc(k.fazit)}</p>
+        ${studienLinks(k.studien)}
+      </article>`)
+      .join('')}
+  </section>
+  <section class="block hinweis-box">
+    <h2>Keine Verhütung, kein Arzt-Ersatz</h2>
+    <p>Die App schätzt aus dem Kalender. Für Verhütung ist das zu ungenau, und sie ersetzt keine Untersuchung. Geh zur Frauenärztin bei:</p>
+    <ul>${INHALT.arzt.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
+  </section>`;
+}
+
+/* ---------- Post ---------- */
+function alleNachrichten() {
+  const mein = (S.eigen?.nachrichten || []).map((n) => ({ ...n, vonMir: true }));
+  const dein = (S.partner?.nachrichten || []).map((n) => ({ ...n, vonMir: false }));
+  return [...mein, ...dein].filter((n) => !n.geloescht).sort((a, b) => a.erstellt - b.erstellt);
+}
+function ungeleseneAnzahl() {
+  if (!S.eigen || !S.partner) return 0;
+  return (S.partner.nachrichten || []).filter((n) => !n.geloescht && !S.eigen.gelesen?.[n.id]).length;
+}
+function alsGelesenMarkieren() {
+  if (!S.partner) return;
+  let neu = false;
+  S.eigen.gelesen = S.eigen.gelesen || {};
+  for (const n of S.partner.nachrichten || []) if (!n.geloescht && !S.eigen.gelesen[n.id]) { S.eigen.gelesen[n.id] = jetzt(); neu = true; }
+  if (neu) { geaendert(); $$('.tab .punkt').forEach((p) => p.remove()); }
+}
+function post() {
+  const liste = alleNachrichten();
+  let letzterTag = '';
+  const items = liste
+    .map((n) => {
+      const tag = iso(new Date(n.erstellt));
+      let trenner = '';
+      if (tag !== letzterTag) { trenner = `<li class="trenner">${tag === heute() ? 'Heute' : esc(datumLang(tag))}</li>`; letzterTag = tag; }
+      const herzVonPartner = n.vonMir && S.partner?.reaktionen?.[n.id]?.herz;
+      const herzVonMir = !n.vonMir && S.eigen?.reaktionen?.[n.id]?.herz;
+      const gelesen = n.vonMir && S.partner?.gelesen?.[n.id];
+      return `${trenner}<li class="nachricht ${n.vonMir ? 'mir' : 'dir'}">
+        <div class="blase">
+          ${n.foto ? `<img data-foto="${esc(n.foto)}" alt="Foto" class="post-foto" data-action="foto-gross">` : ''}
+          ${n.text ? `<p>${esc(n.text)}</p>` : ''}
+          ${herzVonPartner || herzVonMir ? `<span class="herz-an" aria-label="Herz">${ICON.herz}</span>` : ''}
+        </div>
+        <div class="meta">
+          <span>${esc(uhrzeit(n.erstellt))}${n.vonMir ? (n.ausstehend ? ', wird gesendet' : gelesen ? ', gelesen' : '') : ''}</span>
+          ${n.vonMir ? `<button class="link klein" data-action="post-loeschen" data-id="${esc(n.id)}">Löschen</button>`
+            : `<button class="link klein ${herzVonMir ? 'an' : ''}" data-action="herz" data-id="${esc(n.id)}" aria-pressed="${!!herzVonMir}">${herzVonMir ? 'Herz entfernen' : 'Herz schicken'}</button>`}
+        </div>
+      </li>`;
+    })
+    .join('');
+  const name = partnerName();
+  return `<section class="block post">
+    <h1 class="seiten-titel">Post</h1>
+    ${!verbunden() ? `<p class="hinweis-box">Nachrichten kommen erst bei ${esc(name)} an, wenn die App verbunden ist.</p>` : ''}
+    ${liste.length ? `<ol class="post-liste">${items}</ol>` : `<p class="leer-text">Noch keine Nachrichten. Schreib ${esc(name)} etwas Liebes oder schick ein Foto.</p>`}
+  </section>
+  <section class="verfassen">
+    <div class="chips schmal">${INHALT.gruesse.slice(0, 5).map((g) => `<button class="chip" data-action="gruss-vorlage" data-wert="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+    ${UI.entwurfFoto ? `<div class="vorschau"><img src="${UI.entwurfFoto.url}" alt="Ausgewähltes Foto"><button class="rund" data-action="foto-weg" aria-label="Foto entfernen">${ICON.zu}</button></div>` : ''}
+    <div class="verfassen-zeile">
+      <label class="rund foto-knopf" aria-label="Foto auswählen">${ICON.foto}<input type="file" accept="image/*" id="foto-input" hidden></label>
+      <textarea id="entwurf" rows="1" placeholder="Nachricht an ${esc(name)}" data-feld="entwurf">${esc(UI.entwurf)}</textarea>
+      <button class="rund senden" data-action="senden" aria-label="Senden">${ICON.senden}</button>
+    </div>
+  </section>`;
+}
+
+/* ---------- Sheets ---------- */
+function sheetAuf(html, opts = {}) {
+  const s = $('#sheet');
+  $('#sheet-inhalt').innerHTML = html;
+  s.hidden = false;
+  s.dataset.art = opts.art || '';
+  document.body.classList.add('sheet-offen');
+  requestAnimationFrame(() => s.classList.add('auf'));
+  const fokus = $('#sheet-inhalt h2, #sheet-inhalt [autofocus]');
+  if (fokus) { fokus.setAttribute('tabindex', '-1'); fokus.focus({ preventScroll: true }); }
+  fotosEinsetzen();
+}
+function sheetZu() {
+  const s = $('#sheet');
+  s.classList.remove('auf');
+  document.body.classList.remove('sheet-offen');
+  setTimeout(() => { s.hidden = true; $('#sheet-inhalt').innerHTML = ''; }, 200);
+  render();
+}
+const sheetOffen = () => !$('#sheet').hidden;
+
+function einstellungen() {
+  const sie = rolle() === 'sie';
+  const c = S.config.sync;
+  const z = S.eigen.zyklus || {};
+  const m = sie ? modellCache() : null;
+  const st = { aus: 'Nicht verbunden. Alles liegt nur auf diesem Gerät.', laeuft: 'Synchronisiert gerade …', ok: `Synchron${S.meta.letzterSync ? ', zuletzt ' + uhrzeit(S.meta.letzterSync) : ''}.`, fehler: 'Fehler: ' + (S.meta.fehler || 'unbekannt') }[UI.syncStatus];
+  return `<h2>Einstellungen</h2>
+  <section class="es">
+    <h3>Ihr zwei</h3>
+    <label class="feld"><span>Dein Name</span><input type="text" data-feld="es-name" value="${esc(meinName())}"></label>
+    <label class="feld"><span>${sie ? 'Sein Name' : 'Ihr Name'}</span><input type="text" data-feld="es-partner" value="${esc(S.config.partnerName || '')}" placeholder="${esc(partnerName())}"></label>
+  </section>
+  ${sie ? `<section class="es">
+    <h3>Dein Zyklus</h3>
+    <div class="zwei-felder">
+      <label class="feld"><span>Zykluslänge</span><input type="number" inputmode="numeric" min="18" max="60" data-feld="es-laenge" value="${z.laenge || 28}"></label>
+      <label class="feld"><span>Periodenlänge</span><input type="number" inputmode="numeric" min="1" max="12" data-feld="es-periode" value="${z.periode || 5}"></label>
+    </div>
+    <p class="klein-text">${m && m.n >= 1 ? `Aus deinen Daten: Zyklus im Schnitt ${m.L} Tage, Periode ${m.P} Tage. Sobald Daten da sind, haben sie Vorrang vor diesen Werten.` : 'Diese Werte gelten, bis du ein paar Perioden eingetragen hast.'}</p>
+  </section>
+  <section class="es">
+    <h3>Was ${esc(partnerName())} sehen darf</h3>
+    ${freigabeSchalter(S.eigen.freigabe || {}, 'es-frei')}
+  </section>` : ''}
+  <section class="es">
+    <h3>Verbindung</h3>
+    <p class="sync-zeile" data-status="${UI.syncStatus}"><span class="sync-dot"></span>${esc(st)}</p>
+    ${verbunden() ? `<p class="klein-text">Repo: ${esc(c.owner)}/${esc(c.repo)}, Branch „${esc(c.branch)}“, Ordner „${esc(c.pfad)}“</p>
+      <div class="knopf-reihe">
+        <button class="knopf zweit" data-action="sync-jetzt">Jetzt synchronisieren</button>
+        <button class="knopf zweit" data-action="einladen">${esc(partnerName())} einladen</button>
+      </div>
+      <button class="link gefahr" data-action="trennen">Verbindung auf diesem Gerät trennen</button>`
+      : verbindenFormular()}
+  </section>
+  <section class="es">
+    <h3>Benachrichtigungen</h3>
+    <p class="klein-text">Die App meldet neue Nachrichten, solange sie geöffnet ist oder im Hintergrund läuft.</p>
+    ${'Notification' in window ? (Notification.permission === 'granted' ? '<p>Erlaubt.</p>' : `<button class="knopf zweit" data-action="benachrichtigungen">Benachrichtigungen erlauben</button>`) : '<p class="klein-text">Dieser Browser unterstützt keine Benachrichtigungen. Auf dem iPhone geht das, wenn die App auf dem Home-Bildschirm liegt.</p>'}
+  </section>
+  <section class="es">
+    <h3>Daten</h3>
+    <div class="knopf-reihe">
+      <button class="knopf zweit" data-action="export">Sicherung herunterladen</button>
+      <button class="knopf zweit gefahr" data-action="alles-loeschen">Alles auf diesem Gerät löschen</button>
+    </div>
+  </section>
+  <section class="es">
+    <h3>Über Mausi</h3>
+    <p class="klein-text">Version ${VERSION}. Die Prognosen sind Schätzungen aus dem Kalender und Durchschnittswerten aus Studien. Keine Verhütung, kein Ersatz für ärztlichen Rat.</p>
+    <p class="klein-text">Nährstoffwerte: DGE/ÖGE-Referenzwerte (2024). Schrift: Fraunces (SIL Open Font License). QR-Codes: qrcode-generator von Kazuhiko Arase (MIT).</p>
+  </section>`;
+}
+
+function einladenSheet(tokenPartner) {
+  const code = einladungsCode(tokenPartner);
+  const link = location.origin + location.pathname + '#verbinden=' + code;
+  let qr = '';
+  try {
+    const q = qrcode(0, 'M');
+    q.addData(link);
+    q.make();
+    qr = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  } catch (e) { qr = ''; }
+  const name = partnerName();
+  return `<h2>${esc(name)} einladen</h2>
+    <p>${esc(name)} scannt den Code mit der Handy-Kamera oder du schickst den Link. Wer den Code hat, kann eure Daten lesen und schreiben. Schick ihn also nur an ${esc(name)}.</p>
+    <label class="feld"><span>Eigener Token für ${esc(name)} (empfohlen)</span><input type="password" id="einladen-token" autocomplete="off" value="${esc(tokenPartner || '')}" placeholder="Leer lassen = dein Token wird mitgegeben"></label>
+    <button class="knopf zweit" data-action="einladen-neu">Code mit diesem Token erstellen</button>
+    <div class="qr">${qr}</div>
+    <div class="knopf-reihe">
+      ${navigator.share ? `<button class="knopf" data-action="teilen" data-wert="${esc(link)}">Link teilen</button>` : ''}
+      <button class="knopf zweit" data-action="kopieren" data-wert="${esc(code)}">Code kopieren</button>
+    </div>
+    <p class="klein-text">Auf dem iPhone: Link in Safari öffnen, „Zum Home-Bildschirm“ wählen, dann die App vom Home-Bildschirm starten und dort „Ich habe einen Verbindungscode“ antippen. Der Code liegt dann schon in der Zwischenablage, wenn du ihn vorher kopierst.</p>`;
+}
+
+function einladungsCode(tokenPartner) {
+  const c = S.config.sync;
+  const obj = { v: 1, o: c.owner, r: c.repo, b: c.branch, p: c.pfad, t: tokenPartner || c.token, rolle: partnerRolle(), name: S.config.partnerName || '', partner: meinName() };
+  return 'M1.' + b64url(JSON.stringify(obj));
+}
+function codeLesen(text) {
+  let t = String(text || '').trim();
+  const i = t.indexOf('verbinden=');
+  if (i >= 0) t = t.slice(i + 'verbinden='.length);
+  t = t.replace(/\s/g, '');
+  if (!t.startsWith('M1.')) throw new Error('Das sieht nicht wie ein Verbindungscode aus.');
+  const obj = JSON.parse(ausB64url(t.slice(3)));
+  if (!obj.o || !obj.r || !obj.t || !['sie', 'er'].includes(obj.rolle)) throw new Error('Der Code ist unvollständig.');
+  return obj;
+}
+
+function periodeSheet(id) {
+  const p = (S.eigen.perioden || []).find((x) => x.id === id);
+  if (!p) return '<p>Nicht gefunden.</p>';
+  return `<h2>Periode bearbeiten</h2>
+    <label class="feld"><span>Begonnen am</span><input type="date" id="pe-start" max="${heute()}" value="${esc(p.start)}"></label>
+    <label class="feld"><span>Vorbei am (leer lassen, wenn sie noch läuft)</span><input type="date" id="pe-ende" max="${heute()}" value="${esc(p.ende || '')}"></label>
+    <p class="fehler" role="alert" id="pe-fehler"></p>
+    <div class="knopf-reihe">
+      <button class="knopf" data-action="periode-speichern" data-id="${esc(id)}">Speichern</button>
+      <button class="knopf zweit gefahr" data-action="periode-loeschen" data-id="${esc(id)}">Löschen</button>
+    </div>`;
+}
+function periodeNeuSheet() {
+  return `<h2>Periode nachtragen</h2>
+    <label class="feld"><span>Begonnen am</span><input type="date" id="pe-start" max="${heute()}"></label>
+    <label class="feld"><span>Vorbei am (optional)</span><input type="date" id="pe-ende" max="${heute()}"></label>
+    <p class="fehler" role="alert" id="pe-fehler"></p>
+    <button class="knopf" data-action="periode-speichern">Speichern</button>`;
+}
+
+/* ---------- Perioden-Logik ---------- */
+function periodeStart(datum) {
+  const m = modellCache();
+  const sie = S.eigen;
+  sie.perioden = sie.perioden || [];
+  if (sie.perioden.some((p) => !p.geloescht && p.start === datum)) return toast('Ist schon eingetragen.');
+  const drin = periodeEcht(m, datum);
+  if (drin && drin.ende) return toast('Dieser Tag liegt schon in einer eingetragenen Periode.');
+  const t = jetzt();
+  const vorher = (sie.perioden || []).filter((p) => !p.geloescht && p.start < datum).sort((a, b) => (a.start < b.start ? -1 : 1)).pop();
+  if (vorher && !vorher.ende) {
+    const abstand = tageZwischen(vorher.start, datum);
+    if (abstand < 10) {
+      return toast('Die letzte Periode ist erst ' + abstand + ' Tage her. Bearbeite sie lieber im Kalender.');
+    }
+    vorher.ende = plus(vorher.start, Math.min((m?.P || 5) - 1, abstand - 1));
+    vorher.geaendert = t;
+  }
+  sie.perioden.push({ id: uid(), start: datum, ende: null, geaendert: t });
+  geaendert();
+  toast(datum === heute() ? 'Eingetragen. Gute Besserung, falls es zieht.' : 'Periode eingetragen.');
+}
+function periodeEnde(datum) {
+  const sie = S.eigen;
+  const p = (sie.perioden || []).filter((x) => !x.geloescht && x.start <= datum && tageZwischen(x.start, datum) <= 14).sort((a, b) => (a.start < b.start ? -1 : 1)).pop();
+  if (!p) return toast('Keine Periode davor gefunden.');
+  p.ende = datum;
+  p.geaendert = jetzt();
+  geaendert();
+  toast('Periode als beendet eingetragen.');
+}
+
+/* ---------- Aktionen ---------- */
+const AKTION = {
+  tab(el) { UI.tab = el.dataset.tab; if (sheetOffen()) sheetZu(); render(); window.scrollTo({ top: 0 }); },
+  einstellungen() { if (S.config?.fertig) sheetAuf(einstellungen(), { art: 'einstellungen' }); },
+  'sheet-zu': () => sheetZu(),
+
+  'ob-rolle'(el) { UI.ob.rolle = el.dataset.rolle; UI.ob.schritt = 'namen'; render(); },
+  'ob-schritt'(el) { UI.ob.schritt = el.dataset.schritt; UI.ob.fehler = ''; render(); },
+  'ob-namen'() {
+    const ob = UI.ob;
+    ob.name = $('#ob-name').value.trim();
+    ob.partner = $('#ob-partner').value.trim();
+    S.config = { rolle: ob.rolle, partnerName: ob.partner, sync: null, fertig: false };
+    S.eigen = neueDatei(ob.rolle, ob.name);
+    speichern();
+    ob.schritt = ob.rolle === 'sie' ? 'periode' : 'sync';
+    render();
+  },
+  'ob-periode'() {
+    const ob = UI.ob;
+    const start = $('#ob-start').value;
+    const laenge = clamp(parseInt($('#ob-laenge').value, 10) || 28, 18, 60);
+    const dauer = clamp(parseInt($('#ob-dauer').value, 10) || 5, 1, 12);
+    if (!start) { ob.fehler = 'Bitte wähle ein Datum. Ungefähr reicht.'; return render(); }
+    if (start > heute()) { ob.fehler = 'Das Datum liegt in der Zukunft.'; return render(); }
+    ob.fehler = '';
+    const t = jetzt();
+    S.eigen.zyklus = { laenge, periode: dauer, geaendert: t };
+    S.eigen.perioden = (S.eigen.perioden || []).filter((p) => p.start !== start);
+    const ende = tageZwischen(start, heute()) >= dauer ? plus(start, dauer - 1) : null;
+    S.eigen.perioden.push({ id: uid(), start, ende, geaendert: t });
+    speichern();
+    ob.schritt = 'freigabe';
+    render();
+  },
+  'ob-freigabe'() {
+    S.eigen.freigabe = { ...UI.ob.freigabe, geaendert: jetzt() };
+    speichern();
+    if (verbunden()) { AKTION['ob-fertig'](); geaendert(); return; }
+    UI.ob.schritt = 'sync';
+    render();
+  },
+  'ob-fertig'() { S.config.fertig = true; UI.ob = null; UI.tab = 'heute'; speichern(); render(); if (verbunden()) sync(); },
+  async 'ob-code'() {
+    const ob = UI.ob;
+    ob.code = $('#ob-code').value;
+    try {
+      const c = codeLesen(ob.code);
+      ob.fehler = '';
+      ob.rolle = c.rolle;
+      S.config = { rolle: c.rolle, partnerName: c.partner || '', sync: { owner: c.o, repo: c.r, branch: c.b || 'daten', pfad: c.p || 'daten', token: c.t }, fertig: false };
+      S.eigen = neueDatei(c.rolle, c.name || '');
+      S.meta = { dirty: false, eigenSha: null, eigenEtag: null, partnerEtag: null, letzterSync: 0, fehler: null, gesehen: {}, zuLoeschen: [] };
+      speichern();
+      toast('Verbinde …');
+      await verbindungPruefen(S.config.sync);
+      await sync();
+      if (c.rolle === 'sie') {
+        const hatPerioden = (S.eigen.perioden || []).some((p) => !p.geloescht);
+        ob.schritt = hatPerioden ? 'freigabe' : 'periode';
+        ob.freigabe = { ...(S.eigen.freigabe || ob.freigabe) };
+        ob.partner = c.partner;
+        render();
+      } else {
+        AKTION['ob-fertig']();
+      }
+    } catch (e) {
+      ob.fehler = e.message;
+      if (S.config && !S.config.fertig) S.config.sync = null;
+      render();
+    }
+  },
+
+  async verbinden() {
+    const fehler = $('#vb-fehler');
+    const codeText = $('#vb-code')?.value.trim();
+    let c;
+    try {
+      if (codeText) {
+        const k = codeLesen(codeText);
+        if (k.rolle !== rolle()) throw new Error(`Dieser Code ist für ${k.rolle === 'sie' ? 'sie' : 'ihn'} gedacht, nicht für dich.`);
+        c = { owner: k.o, repo: k.r, branch: k.b || 'daten', pfad: k.p || 'daten', token: k.t };
+        if (!S.config.partnerName && k.partner) S.config.partnerName = k.partner;
+      } else {
+        c = {
+          owner: $('#vb-owner').value.trim(), repo: $('#vb-repo').value.trim(), token: $('#vb-token').value.trim(),
+          branch: $('#vb-branch').value.trim() || 'daten', pfad: ($('#vb-pfad').value.trim() || 'daten').replace(/^\/+|\/+$/g, ''),
+        };
+        if (!c.owner || !c.repo || !c.token) throw new Error('Bitte Code einfügen oder Name, Repo und Token eintragen.');
+      }
+      if (fehler) fehler.textContent = 'Prüfe Zugriff …';
+      await verbindungPruefen(c);
+      S.config.sync = c;
+      S.meta.eigenSha = null; S.meta.eigenEtag = null; S.meta.partnerEtag = null; S.meta.dirty = true;
+      speichern();
+      await sync();
+      toast('Verbunden.');
+      if (UI.ob) AKTION['ob-fertig']();
+      else if (sheetOffen()) sheetAuf(einstellungen(), { art: 'einstellungen' });
+    } catch (e) {
+      if (fehler) fehler.textContent = e.message;
+      else toast(e.message);
+    }
+  },
+  'sync-jetzt': async () => { await sync(); if (sheetOffen() && $('#sheet').dataset.art === 'einstellungen') sheetAuf(einstellungen(), { art: 'einstellungen' }); },
+  trennen() {
+    if (!confirm('Verbindung auf diesem Gerät trennen? Deine Daten bleiben hier und im Repo erhalten.')) return;
+    S.config.sync = null;
+    UI.syncStatus = 'aus';
+    speichern();
+    sheetAuf(einstellungen(), { art: 'einstellungen' });
+  },
+  einladen() { sheetAuf(einladenSheet(''), { art: 'einladen' }); },
+  'einladen-neu'() { sheetAuf(einladenSheet($('#einladen-token').value.trim()), { art: 'einladen' }); },
+  async teilen(el) { try { await navigator.share({ title: 'Mausi', text: 'Hier ist dein Zugang zu unserer Mausi-App:', url: el.dataset.wert }); } catch {} },
+  async kopieren(el) { try { await navigator.clipboard.writeText(el.dataset.wert); toast('Kopiert.'); } catch { toast('Kopieren ging nicht. Markiere den Code von Hand.'); } },
+  async benachrichtigungen() {
+    try { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Benachrichtigungen sind an.' : 'Nicht erlaubt.'); } catch {}
+    sheetAuf(einstellungen(), { art: 'einstellungen' });
+  },
+  export() {
+    const daten = { exportiert: new Date().toISOString(), version: VERSION, eigen: S.eigen, partner: S.partner };
+    const blob = new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `mausi-sicherung-${heute()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  },
+  async 'alles-loeschen'() {
+    if (!confirm('Alle Daten und den Token auf diesem Gerät löschen? Was schon im Repo liegt, bleibt dort.')) return;
+    for (const k of ['config', 'eigen', 'partner', 'meta']) LS.del(k);
+    try { indexedDB.deleteDatabase('mausi'); } catch {}
+    location.hash = '';
+    location.reload();
+  },
+
+  'periode-start'(el) { periodeStart(el.dataset.datum); if (sheetOffen()) sheetZu(); else render(); },
+  'periode-ende'(el) { periodeEnde(el.dataset.datum); if (sheetOffen()) sheetZu(); else render(); },
+  'periode-anderer-tag'() {
+    sheetAuf(`<h2>Periode eintragen</h2>
+      <label class="feld"><span>Datum</span><input type="date" id="at-datum" max="${heute()}" value="${plus(heute(), -1)}"></label>
+      <div class="knopf-reihe">
+        <button class="knopf" data-action="at-start">Hat begonnen</button>
+        <button class="knopf zweit" data-action="at-ende">War vorbei</button>
+      </div>`);
+  },
+  'at-start'() { const d = $('#at-datum').value; if (d && d <= heute()) { periodeStart(d); sheetZu(); } },
+  'at-ende'() { const d = $('#at-datum').value; if (d && d <= heute()) { periodeEnde(d); sheetZu(); } },
+  'erst-periode'() {
+    const d = $('#erst-start').value;
+    if (!d || d > heute()) return toast('Bitte ein Datum bis heute wählen.');
+    const dauer = S.eigen.zyklus?.periode || 5;
+    S.eigen.perioden = S.eigen.perioden || [];
+    S.eigen.perioden.push({ id: uid(), start: d, ende: tageZwischen(d, heute()) >= dauer ? plus(d, dauer - 1) : null, geaendert: jetzt() });
+    geaendert();
+    render();
+  },
+  'periode-bearbeiten'(el) { sheetAuf(periodeSheet(el.dataset.id)); },
+  'periode-nachtragen'() { sheetAuf(periodeNeuSheet()); },
+  'periode-speichern'(el) {
+    const start = $('#pe-start').value;
+    const ende = $('#pe-ende').value || null;
+    const f = $('#pe-fehler');
+    if (!start) { f.textContent = 'Bitte ein Startdatum wählen.'; return; }
+    if (start > heute() || (ende && ende > heute())) { f.textContent = 'Daten in der Zukunft gehen nicht.'; return; }
+    if (ende && ende < start) { f.textContent = 'Das Ende liegt vor dem Beginn.'; return; }
+    if (ende && tageZwischen(start, ende) > 14) { f.textContent = 'Länger als 15 Tage? Bitte prüfe die Daten.'; return; }
+    const id = el.dataset.id;
+    const andere = (S.eigen.perioden || []).find((p) => !p.geloescht && p.start === start && p.id !== id);
+    if (andere) { f.textContent = 'An diesem Tag beginnt schon eine Periode.'; return; }
+    if (id) {
+      const p = S.eigen.perioden.find((x) => x.id === id);
+      Object.assign(p, { start, ende, geaendert: jetzt() });
+    } else {
+      S.eigen.perioden = S.eigen.perioden || [];
+      S.eigen.perioden.push({ id: uid(), start, ende, geaendert: jetzt() });
+    }
+    geaendert();
+    sheetZu();
+    toast('Gespeichert.');
+  },
+  'periode-loeschen'(el) {
+    if (!confirm('Diese Periode löschen?')) return;
+    const p = S.eigen.perioden.find((x) => x.id === el.dataset.id);
+    if (p) { p.geloescht = true; p.geaendert = jetzt(); }
+    geaendert();
+    sheetZu();
+  },
+
+  checkin(el) {
+    const d = el.dataset.datum, f = el.dataset.feld, v = Number(el.dataset.wert);
+    const e = (S.eigen.eintraege[d] = S.eigen.eintraege[d] || {});
+    e[f] = e[f] === v ? null : v;
+    if (e[f] === null) delete e[f];
+    e.geaendert = jetzt();
+    geaendert();
+    checkinNeu(d);
+  },
+  symptom(el) {
+    const d = el.dataset.datum, s = el.dataset.wert;
+    const e = (S.eigen.eintraege[d] = S.eigen.eintraege[d] || {});
+    e.symptome = e.symptome || [];
+    e.symptome = e.symptome.includes(s) ? e.symptome.filter((x) => x !== s) : [...e.symptome, s];
+    e.geaendert = jetzt();
+    geaendert();
+    checkinNeu(d);
+  },
+  wunsch(el) {
+    const x = el.dataset.wert;
+    const w = S.eigen.wunsch && S.eigen.wunsch.datum === heute() ? S.eigen.wunsch : { datum: heute(), liste: [], text: '' };
+    w.liste = w.liste.includes(x) ? w.liste.filter((y) => y !== x) : [...w.liste, x];
+    w.geaendert = jetzt();
+    S.eigen.wunsch = w;
+    geaendert();
+    el.classList.toggle('an');
+    el.setAttribute('aria-pressed', el.classList.contains('an'));
+  },
+
+  tag(el) { sheetAuf(tagSheet(el.dataset.datum)); },
+  monat(el) {
+    const [y, m] = UI.monat.split('-').map(Number);
+    const d = new Date(y, m - 1 + Number(el.dataset.schritt), 1);
+    UI.monat = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+    render();
+  },
+  'monat-heute'() { UI.monat = heute().slice(0, 7); render(); },
+  'essen-phase'(el) { UI.essenPhase = el.dataset.phase; render(); },
+  'tipps-phase'(el) { UI.tippsPhase = el.dataset.phase; render(); },
+  'wissen-filter'(el) { UI.wissenFilter = el.dataset.wert; render(); },
+
+  gruss(el) { UI.entwurf = el.dataset.wert; UI.tab = 'post'; render(); $('#entwurf')?.focus(); },
+  'gruss-vorlage'(el) { UI.entwurf = el.dataset.wert; const t = $('#entwurf'); if (t) { t.value = UI.entwurf; t.focus(); } },
+  'foto-weg'() { if (UI.entwurfFoto) URL.revokeObjectURL(UI.entwurfFoto.url); UI.entwurfFoto = null; render(true); },
+  async senden() {
+    const text = ($('#entwurf')?.value || UI.entwurf || '').trim().slice(0, 1000);
+    const foto = UI.entwurfFoto;
+    if (!text && !foto) return;
+    const t = jetzt();
+    const id = uid();
+    const n = { id, text, foto: null, erstellt: t, geaendert: t };
+    if (foto) {
+      const pfad = `${S.config.sync?.pfad || 'daten'}/fotos/${id}.jpg`;
+      await DB.set('ausstehend', pfad, foto.blob);
+      fotoUrls.set(pfad, foto.url);
+      n.foto = pfad;
+      n.ausstehend = true;
+      S.meta.ausstehend = [...(S.meta.ausstehend || []), pfad];
+    }
+    S.eigen.nachrichten = [...(S.eigen.nachrichten || []), n];
+    UI.entwurf = '';
+    UI.entwurfFoto = null;
+    const ta = $('#entwurf');
+    if (ta) { ta.value = ''; ta.blur(); }
+    geaendert();
+    render(true);
+    if (!verbunden()) toast('Gespeichert. Kommt an, sobald die App verbunden ist.');
+  },
+  herz(el) {
+    const id = el.dataset.id;
+    S.eigen.reaktionen = S.eigen.reaktionen || {};
+    const r = S.eigen.reaktionen[id];
+    S.eigen.reaktionen[id] = { herz: !(r && r.herz), geaendert: jetzt() };
+    geaendert();
+    render();
+  },
+  'post-loeschen'(el) {
+    if (!confirm('Nachricht löschen? Sie verschwindet auch bei ' + partnerName() + '.')) return;
+    const n = S.eigen.nachrichten.find((x) => x.id === el.dataset.id);
+    if (!n) return;
+    if (n.foto) {
+      S.meta.zuLoeschen = [...(S.meta.zuLoeschen || []), n.foto];
+      S.meta.ausstehend = (S.meta.ausstehend || []).filter((p) => p !== n.foto);
+      DB.del('ausstehend', n.foto);
+    }
+    Object.assign(n, { geloescht: true, text: '', foto: null, geaendert: jetzt() });
+    geaendert();
+    render();
+  },
+  'foto-gross'(el) { if (el.src) sheetAuf(`<img class="foto-gross" src="${el.src}" alt="Foto">`, { art: 'foto' }); },
+};
+
+function checkinNeu(datum) {
+  const alt = $('#sheet').hidden ? $('#inhalt #checkin') : $('#sheet-inhalt #checkin');
+  if (!alt) return render();
+  const tmp = document.createElement('div');
+  tmp.innerHTML = checkinBlock(datum, !$('#sheet').hidden);
+  const neu = tmp.firstElementChild;
+  const notiz = alt.querySelector('textarea');
+  const fokus = document.activeElement === notiz;
+  alt.replaceWith(neu);
+  if (fokus) neu.querySelector('textarea')?.focus();
+}
+
+/* ---------- Ereignisse ---------- */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const fn = AKTION[el.dataset.action];
+  if (!fn) return;
+  e.preventDefault();
+  fn(el, e);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetOffen()) sheetZu(); });
+
+let tippTimer = null;
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  const f = el.dataset?.feld;
+  if (!f) return;
+  if (f === 'entwurf') {
+    UI.entwurf = el.value;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+    return;
+  }
+  clearTimeout(tippTimer);
+  tippTimer = setTimeout(() => feldSpeichern(el), 400);
+});
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.id === 'foto-input' && el.files?.[0]) return fotoGewaehlt(el.files[0]);
+  if (el.dataset?.feld) feldSpeichern(el);
+});
+
+function feldSpeichern(el) {
+  const f = el.dataset.feld;
+  const t = jetzt();
+  if (f === 'notiz') {
+    const d = el.dataset.datum;
+    const e = (S.eigen.eintraege[d] = S.eigen.eintraege[d] || {});
+    if ((e.notiz || '') === el.value) return;
+    e.notiz = el.value.slice(0, 2000);
+    e.geaendert = t;
+    geaendert();
+  } else if (f === 'wunsch-text') {
+    const w = S.eigen.wunsch && S.eigen.wunsch.datum === heute() ? S.eigen.wunsch : { datum: heute(), liste: [], text: '' };
+    if (w.text === el.value) return;
+    w.text = el.value.slice(0, 140);
+    w.geaendert = t;
+    S.eigen.wunsch = w;
+    geaendert();
+  } else if (f === 'ob-frei') {
+    UI.ob.freigabe[el.dataset.key] = el.checked;
+  } else if (f === 'es-frei') {
+    S.eigen.freigabe = { ...(S.eigen.freigabe || {}), [el.dataset.key]: el.checked, geaendert: t };
+    geaendert();
+  } else if (f === 'es-name') {
+    S.eigen.profil = { ...S.eigen.profil, name: el.value.trim(), geaendert: t };
+    geaendert();
+  } else if (f === 'es-partner') {
+    S.config.partnerName = el.value.trim();
+    speichern();
+  } else if (f === 'es-laenge' || f === 'es-periode') {
+    const z = { ...(S.eigen.zyklus || { laenge: 28, periode: 5 }) };
+    if (f === 'es-laenge') z.laenge = clamp(parseInt(el.value, 10) || 28, 18, 60);
+    else z.periode = clamp(parseInt(el.value, 10) || 5, 1, 12);
+    z.geaendert = t;
+    S.eigen.zyklus = z;
+    geaendert();
+  }
+}
+
+async function fotoGewaehlt(file) {
+  try {
+    toast('Foto wird vorbereitet …');
+    const blob = await bildVerkleinern(file);
+    if (UI.entwurfFoto) URL.revokeObjectURL(UI.entwurfFoto.url);
+    UI.entwurfFoto = { blob, url: URL.createObjectURL(blob) };
+    UI.entwurf = $('#entwurf')?.value || UI.entwurf;
+    render(true);
+  } catch (e) {
+    toast('Das Foto ließ sich nicht öffnen.');
+  }
+}
+
+async function bildVerkleinern(file) {
+  let quelle;
+  try { quelle = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    quelle = await new Promise((ok, nein) => { const img = new Image(); img.onload = () => ok(img); img.onerror = nein; img.src = URL.createObjectURL(file); });
+  }
+  const w0 = quelle.width, h0 = quelle.height;
+  let max = 1600, q = 0.82, blob = null;
+  for (let i = 0; i < 5; i++) {
+    const s = Math.min(1, max / Math.max(w0, h0));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w0 * s);
+    c.height = Math.round(h0 * s);
+    c.getContext('2d').drawImage(quelle, 0, 0, c.width, c.height);
+    blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', q));
+    if (blob && blob.size < 650000) break;
+    max = Math.round(max * 0.8);
+    q = Math.max(0.6, q - 0.06);
+  }
+  return blob;
+}
+
+/* ---------- Fotos: Speicher und Anzeige ---------- */
+const DB = {
+  _db: null,
+  open() {
+    if (this._db) return this._db;
+    this._db = new Promise((ok, nein) => {
+      const r = indexedDB.open('mausi', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('fotos'); r.result.createObjectStore('ausstehend'); };
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => nein(r.error);
+    });
+    return this._db;
+  },
+  async tx(store, modus, fn) {
+    const db = await this.open();
+    return new Promise((ok, nein) => {
+      const t = db.transaction(store, modus);
+      const r = fn(t.objectStore(store));
+      t.oncomplete = () => ok(r && r.result);
+      t.onerror = () => nein(t.error);
+    });
+  },
+  get(s, k) { return this.tx(s, 'readonly', (st) => st.get(k)).catch(() => null); },
+  set(s, k, v) { return this.tx(s, 'readwrite', (st) => st.put(v, k)).catch(() => null); },
+  del(s, k) { return this.tx(s, 'readwrite', (st) => st.delete(k)).catch(() => null); },
+};
+const fotoUrls = new Map();
+const fotoLaedt = new Map();
+async function fotoUrl(pfad) {
+  if (fotoUrls.has(pfad)) return fotoUrls.get(pfad);
+  if (fotoLaedt.has(pfad)) return fotoLaedt.get(pfad);
+  const p = (async () => {
+    let blob = (await DB.get('fotos', pfad)) || (await DB.get('ausstehend', pfad));
+    if (!blob && verbunden()) {
+      const r = await GH.lesen(pfad);
+      if (r.status === 200) { blob = new Blob([r.bytes], { type: 'image/jpeg' }); await DB.set('fotos', pfad, blob); }
+    }
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    fotoUrls.set(pfad, url);
+    return url;
+  })().finally(() => fotoLaedt.delete(pfad));
+  fotoLaedt.set(pfad, p);
+  return p;
+}
+function fotosEinsetzen() {
+  for (const img of $$('img[data-foto]')) {
+    if (img.src) continue;
+    img.classList.add('laedt');
+    fotoUrl(img.dataset.foto).then((u) => { if (u) { img.src = u; img.classList.remove('laedt'); } else img.classList.add('fehlt'); }).catch(() => img.classList.add('fehlt'));
+  }
+}
+
+/* ---------- GitHub ---------- */
+class GhFehler extends Error {}
+async function ghFehler(r) {
+  let detail = '';
+  try { detail = (await r.json()).message || ''; } catch {}
+  const msg = {
+    401: 'Der Token ist ungültig oder abgelaufen. Erstelle einen neuen und verbinde neu.',
+    403: /rate limit/i.test(detail) ? 'GitHub bremst gerade (zu viele Anfragen). In ein paar Minuten geht es wieder.' : 'Der Token hat keinen Zugriff. Prüfe „Contents: Read and write“ für dieses Repo.',
+    404: 'Repo nicht gefunden, oder der Token hat keinen Zugriff darauf.',
+  }[r.status] || `GitHub meldet Fehler ${r.status}${detail ? ': ' + detail : ''}.`;
+  return new GhFehler(msg);
+}
+const GH = {
+  cfg(c) { return c || S.config.sync; },
+  basis(c) { c = this.cfg(c); return `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`; },
+  async anfrage(methode, pfad, { body, kopf, c } = {}) {
+    c = this.cfg(c);
+    try {
+      return await fetch(this.basis(c) + pfad, {
+        method: methode,
+        cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + c.token, 'X-GitHub-Api-Version': '2022-11-28', ...(kopf || {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (e) {
+      throw new GhFehler(navigator.onLine === false ? 'Kein Internet. Die App synchronisiert, sobald du wieder online bist.' : 'GitHub ist gerade nicht erreichbar.');
+    }
+  },
+  inhalt(p) { return '/contents/' + p.split('/').map(encodeURIComponent).join('/'); },
+  async lesen(p, etag) {
+    const c = this.cfg();
+    const r = await this.anfrage('GET', this.inhalt(p) + '?ref=' + encodeURIComponent(c.branch), { kopf: etag ? { 'If-None-Match': etag } : {} });
+    if (r.status === 304) return { status: 304 };
+    if (r.status === 404) return { status: 404 };
+    if (!r.ok) throw await ghFehler(r);
+    const j = await r.json();
+    let bytes;
+    if (j.content && j.encoding === 'base64') bytes = b64zuBytes(j.content);
+    else {
+      const roh = await this.anfrage('GET', this.inhalt(p) + '?ref=' + encodeURIComponent(c.branch), { kopf: { Accept: 'application/vnd.github.raw' } });
+      if (!roh.ok) throw await ghFehler(roh);
+      bytes = new Uint8Array(await roh.arrayBuffer());
+    }
+    return { status: 200, sha: j.sha, etag: r.headers.get('ETag'), bytes };
+  },
+  async schreiben(p, bytes, sha, nachricht) {
+    const c = this.cfg();
+    const body = { message: nachricht, content: bytesZuB64(bytes), branch: c.branch };
+    if (sha) body.sha = sha;
+    const r = await this.anfrage('PUT', this.inhalt(p), { body });
+    if (r.status === 409 || r.status === 422) return { konflikt: true };
+    if (!r.ok) throw await ghFehler(r);
+    const j = await r.json();
+    return { sha: j.content?.sha };
+  },
+  async loeschen(p, nachricht) {
+    const c = this.cfg();
+    const info = await this.anfrage('GET', this.inhalt(p) + '?ref=' + encodeURIComponent(c.branch));
+    if (info.status === 404) return;
+    if (!info.ok) throw await ghFehler(info);
+    const j = await info.json();
+    const r = await this.anfrage('DELETE', this.inhalt(p), { body: { message: nachricht, sha: j.sha, branch: c.branch } });
+    if (!r.ok && r.status !== 404) throw await ghFehler(r);
+  },
+};
+
+async function verbindungPruefen(c) {
+  const r = await GH.anfrage('GET', '', { c });
+  if (!r.ok) throw await ghFehler(r);
+  const repo = await r.json();
+  if (repo.private === false) throw new GhFehler('Achtung: Dieses Repo ist öffentlich. Eure Daten wären für alle sichtbar. Nimm ein privates Repo.');
+  const b = await GH.anfrage('GET', '/branches/' + encodeURIComponent(c.branch), { c });
+  if (b.status === 404) {
+    const haupt = repo.default_branch || 'main';
+    if (haupt === c.branch) throw new GhFehler('Das Repo ist noch leer. Lege auf GitHub zuerst eine README an.');
+    const ref = await GH.anfrage('GET', '/git/ref/heads/' + encodeURIComponent(haupt), { c });
+    if (!ref.ok) throw new GhFehler('Das Repo ist noch leer. Lege auf GitHub zuerst eine README an.');
+    const sha = (await ref.json()).object.sha;
+    const neu = await GH.anfrage('POST', '/git/refs', { c, body: { ref: 'refs/heads/' + c.branch, sha } });
+    if (!neu.ok && neu.status !== 422) throw await ghFehler(neu);
+  } else if (!b.ok) {
+    throw await ghFehler(b);
+  }
+  return true;
+}
+
+/* ---------- Sync ---------- */
+function nachZeit(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  return (b.geaendert || 0) > (a.geaendert || 0) ? b : a;
+}
+function listeMerge(a = [], b = []) {
+  const m = new Map();
+  for (const x of [...(a || []), ...(b || [])]) if (x && x.id) m.set(x.id, nachZeit(m.get(x.id), x));
+  return [...m.values()];
+}
+function mapMerge(a = {}, b = {}) {
+  const o = { ...(a || {}) };
+  for (const [k, v] of Object.entries(b || {})) o[k] = nachZeit(o[k], v);
+  return o;
+}
+function maxMerge(a = {}, b = {}) {
+  const o = { ...(a || {}) };
+  for (const [k, v] of Object.entries(b || {})) o[k] = Math.max(o[k] || 0, v || 0);
+  return o;
+}
+function zusammenfuehren(lokal, remote) {
+  if (!lokal) return remote;
+  if (!remote) return lokal;
+  const o = { ...remote, ...lokal };
+  o.profil = nachZeit(lokal.profil, remote.profil);
+  o.nachrichten = listeMerge(lokal.nachrichten, remote.nachrichten).sort((a, b) => a.erstellt - b.erstellt);
+  o.gelesen = maxMerge(lokal.gelesen, remote.gelesen);
+  o.reaktionen = mapMerge(lokal.reaktionen, remote.reaktionen);
+  if (o.rolle === 'sie') {
+    o.perioden = listeMerge(lokal.perioden, remote.perioden);
+    o.eintraege = mapMerge(lokal.eintraege, remote.eintraege);
+    o.zyklus = nachZeit(lokal.zyklus, remote.zyklus);
+    o.freigabe = nachZeit(lokal.freigabe, remote.freigabe);
+    o.wunsch = nachZeit(lokal.wunsch, remote.wunsch);
+  }
+  return o;
+}
+
+let syncLaeuft = false, syncNochmal = false, syncTimer = null;
+function syncBald() {
+  if (!verbunden()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(sync, 1500);
+}
+function statusSetzen(s) {
+  UI.syncStatus = s;
+  kopfAktualisieren();
+  const z = $('.sync-zeile');
+  if (z) z.dataset.status = s;
+}
+
+async function sync() {
+  if (!verbunden()) { statusSetzen('aus'); return; }
+  if (syncLaeuft) { syncNochmal = true; return; }
+  syncLaeuft = true;
+  statusSetzen('laeuft');
+  let partnerNeu = false;
+  try {
+    await fotosHochladen();
+    await eigeneDatei();
+    partnerNeu = await partnerDatei();
+    await fotosLoeschen();
+    S.meta.fehler = null;
+    S.meta.letzterSync = jetzt();
+    statusSetzen('ok');
+  } catch (e) {
+    console.warn(e);
+    S.meta.fehler = e.message;
+    statusSetzen('fehler');
+  } finally {
+    speichern();
+    syncLaeuft = false;
+    if (syncNochmal) { syncNochmal = false; setTimeout(sync, 300); }
+  }
+  if (!S.config?.fertig) return;
+  if (!sheetOffen()) render();
+  else if (partnerNeu) $('#tabs').innerHTML = tabs();
+}
+
+function commitText() {
+  return `${meinName() || (rolle() === 'sie' ? 'Sie' : 'Er')}: Aktualisierung`;
+}
+
+async function eigeneDatei() {
+  const pfad = dateiPfad(rolle());
+  for (let versuch = 0; versuch < 4; versuch++) {
+    const res = await GH.lesen(pfad, S.meta.eigenEtag);
+    let remote = null;
+    let sha = S.meta.eigenSha;
+    if (res.status === 304) {
+      if (!S.meta.dirty) return;
+    } else if (res.status === 404) {
+      sha = null;
+    } else {
+      remote = jsonAus(res.bytes);
+      sha = res.sha;
+      S.meta.eigenSha = sha;
+      S.meta.eigenEtag = res.etag;
+      S.eigen = zusammenfuehren(S.eigen, remote);
+      if (stabil(S.eigen) === stabil(remote)) { S.meta.dirty = false; return; }
+    }
+    const w = await GH.schreiben(pfad, textZuBytes(JSON.stringify(S.eigen, null, 1)), sha, commitText());
+    if (w.konflikt) { S.meta.eigenEtag = null; continue; }
+    S.meta.eigenSha = w.sha;
+    S.meta.eigenEtag = null;
+    S.meta.dirty = false;
+    return;
+  }
+  throw new GhFehler('Speichern kollidierte mehrmals. Versuch es gleich noch einmal.');
+}
+
+async function partnerDatei() {
+  const res = await GH.lesen(dateiPfad(partnerRolle()), S.meta.partnerEtag);
+  if (res.status === 304) return false;
+  if (res.status === 404) return false;
+  const neu = jsonAus(res.bytes);
+  neueNachrichtenMelden(neu);
+  S.partner = neu;
+  S.meta.partnerEtag = res.etag;
+  return true;
+}
+
+function neueNachrichtenMelden(neu) {
+  S.meta.gesehen = S.meta.gesehen || {};
+  const ersteMal = !S.partner;
+  const frische = (neu.nachrichten || []).filter((n) => !n.geloescht && !S.meta.gesehen[n.id]);
+  for (const n of frische) S.meta.gesehen[n.id] = 1;
+  if (ersteMal || !frische.length) return;
+  const name = neu.profil?.name || partnerName();
+  const n = frische[frische.length - 1];
+  const text = n.text || (n.foto ? 'hat dir ein Foto geschickt' : 'Neue Nachricht');
+  if (UI.tab !== 'post' || document.hidden) toast(`${name}: ${text.slice(0, 80)}`);
+  try {
+    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+      navigator.serviceWorker?.ready.then((reg) => reg.showNotification(name, { body: text.slice(0, 120), icon: 'icons/icon-192.png', tag: 'mausi-post' }))
+        .catch(() => new Notification(name, { body: text.slice(0, 120) }));
+    }
+  } catch {}
+}
+
+async function fotosHochladen() {
+  const liste = S.meta.ausstehend || [];
+  for (const pfad of [...liste]) {
+    const blob = await DB.get('ausstehend', pfad);
+    if (blob) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      /* Ein Konflikt heißt: Das Foto liegt schon im Repo (z. B. nach einem abgebrochenen Sync). */
+      await GH.schreiben(pfad, bytes, null, commitText() + ' (Foto)');
+      await DB.set('fotos', pfad, blob);
+      await DB.del('ausstehend', pfad);
+    }
+    S.meta.ausstehend = (S.meta.ausstehend || []).filter((p) => p !== pfad);
+    for (const n of S.eigen.nachrichten || []) if (n.foto === pfad && n.ausstehend) delete n.ausstehend;
+    speichern();
+  }
+}
+async function fotosLoeschen() {
+  const liste = S.meta.zuLoeschen || [];
+  for (const pfad of [...liste]) {
+    await GH.loeschen(pfad, commitText() + ' (Foto gelöscht)');
+    await DB.del('fotos', pfad);
+    S.meta.zuLoeschen = (S.meta.zuLoeschen || []).filter((p) => p !== pfad);
+    speichern();
+  }
+}
+
+/* ---------- Toast ---------- */
+let toastTimer = null;
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.add('zeigen');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('zeigen'), 3200);
+}
+
+/* ---------- Start ---------- */
+function einladungAusLink() {
+  if (!location.hash.startsWith('#verbinden=')) return;
+  const code = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (S.config?.fertig) {
+    toast('Diese App ist schon eingerichtet. Zum Wechseln erst unter Einstellungen „Alles löschen“.');
+    return;
+  }
+  try {
+    codeLesen(code);
+    UI.ob = { schritt: 'code', code: code.replace(/^verbinden=/, ''), freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false } };
+    navigator.clipboard?.writeText(UI.ob.code).catch(() => {});
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function start() {
+  einladungAusLink();
+  if (S.config && !S.config.fertig && !UI.ob) {
+    UI.ob = { schritt: S.config.rolle === 'sie' && S.eigen && !(S.eigen.perioden || []).length ? 'periode' : 'start', rolle: S.config.rolle, freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false } };
+  }
+  statusSetzen(verbunden() ? 'ok' : 'aus');
+  render();
+  if (verbunden()) sync();
+  setInterval(() => { if (!document.hidden && verbunden()) sync(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && verbunden()) sync(); });
+  window.addEventListener('online', () => { if (verbunden()) sync(); });
+  let tag = heute();
+  setInterval(() => { if (heute() !== tag) { tag = heute(); render(); } }, 60000);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+$('#sync-punkt').addEventListener('click', () => AKTION.einstellungen());
+start();
