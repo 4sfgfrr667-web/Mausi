@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -303,7 +303,7 @@ function periodeEcht(m, datum) {
 /* Typischer Verlauf (Durchschnitt aus der Forschung, grob vereinfacht), Skala 1–5, Schmerz 0–3 */
 function typisch(z) {
   const { tag, laenge: L, P, O } = z;
-  if (z.phase === 'spaet') return { energie: 2.8, stimmung: 3, lust: 2.5, schmerz: 0.6 };
+  if (z.phase === 'spaet') return { energie: 2.8, stimmung: 3.3, lust: 2.5, schmerz: 0.6 };
   let e, s, l, sch;
   if (tag <= P) {
     const t = tag - 1;
@@ -325,7 +325,8 @@ function typisch(z) {
     l = 3.2 - 0.8 * y;
     sch = y > 0.75 ? 0.4 + (y - 0.75) * 2 : 0.2;
   }
-  return { energie: e, stimmung: s, lust: l, schmerz: sch };
+  // Stimmung hängt bei den meisten Frauen kaum am Zyklus (Romans u. a. 2012): nur halbe Ausschläge
+  return { energie: e, stimmung: 3.5 + (s - 3.5) * 0.5, lust: l, schmerz: sch };
 }
 
 const schluessel = (z) => (z.tag <= z.O ? 'v' + z.tag : 'h' + (z.laenge - z.tag + 1));
@@ -347,7 +348,8 @@ function persoenlich(sie, m, felder = MUSTER_FELDER) {
     for (const f of felder) {
       if (typeof e[f] === 'number' && Number.isFinite(e[f])) {
         ziel.n[f] = (ziel.n[f] || 0) + 1; ziel.summe[f] = (ziel.summe[f] || 0) + e[f];
-        (ziel.zyklen[f] = ziel.zyklen[f] || new Set()).add(z.start);
+        const pz = ((ziel.zyklen[f] = ziel.zyklen[f] || {})[z.start] = ziel.zyklen[f][z.start] || [0, 0]);
+        pz[0] += e[f]; pz[1] += 1;
         genutzt = true;
       }
     }
@@ -356,20 +358,26 @@ function persoenlich(sie, m, felder = MUSTER_FELDER) {
   return { map, anzahl };
 }
 
-/* Ihre Werte um diesen Zyklustag: gleicher Tag voll, Tag davor/danach halb gewichtet */
+/* Ihre Werte um diesen Zyklustag, je Zyklus gemittelt (gleicher Tag voll, Tag davor/danach halb).
+   Ein einzelner Zyklus zählt höchstens einfach, damit ein stressiger Monat nicht alles verschiebt. */
 function persUm(pers, z, f) {
   const k = schluessel(z);
   const n = parseInt(k.slice(1), 10);
-  let gewicht = 0, summe = 0, anzahl = 0;
-  const zyklen = new Set();
+  const proZyklus = {};
   for (const [kk, g] of [[k, 1], [k[0] + (n - 1), 0.5], [k[0] + (n + 1), 0.5]]) {
     const p = pers?.map[kk];
-    if (!p || !p.n[f]) continue;
-    gewicht += g * p.n[f]; summe += g * p.summe[f]; anzahl += p.n[f];
-    (p.zyklen?.[f] || []).forEach((x) => zyklen.add(x));
+    for (const [st, [su, an]] of Object.entries(p?.zyklen?.[f] || {})) {
+      const c = (proZyklus[st] = proZyklus[st] || { g: 0, s: 0 });
+      c.g += g * an; c.s += g * su;
+    }
   }
-  return { gewicht, summe, anzahl, zyklen: zyklen.size, mittel: gewicht ? summe / gewicht : null };
+  const werte = Object.values(proZyklus).map((c) => ({ mittel: c.s / c.g, gewicht: Math.min(1, c.g) }));
+  const gewicht = werte.reduce((a, c) => a + c.gewicht, 0);
+  const summe = werte.reduce((a, c) => a + c.gewicht * c.mittel, 0);
+  return { gewicht, summe, werte, zyklen: werte.length, mittel: gewicht ? summe / gewicht : null };
 }
+/* Wie stark der Durchschnitt zählt: bei Stimmung doppelt so stark, weil sie viel mehr von Schlaf, Stress und Alltag abhängt als vom Zyklus */
+const PRIOR = { energie: 2, stimmung: 4, lust: 2, schmerz: 2 };
 function prognose(m, pers, datum) {
   const z = zyklusAm(m, datum);
   if (!z) return null;
@@ -378,7 +386,7 @@ function prognose(m, pers, datum) {
   let eigen = 0;
   for (const f of MUSTER_FELDER) {
     const u = z.verspaetet ? { gewicht: 0 } : persUm(pers, z, f);
-    w[f] = u.gewicht ? (t[f] * 2 + u.summe) / (2 + u.gewicht) : t[f];
+    w[f] = u.gewicht ? (t[f] * PRIOR[f] + u.summe) / (PRIOR[f] + u.gewicht) : t[f];
     eigen = Math.max(eigen, u.gewicht);
   }
   return { ...z, ...w, datum, eigen };
@@ -770,7 +778,7 @@ function onboarding() {
 function freigabeSchalter(f, prefix) {
   const punkte = [
     ['zyklus', 'Zyklus und Phase', 'Wo du im Zyklus bist und die Vorschau'],
-    ['stimmung', 'Stimmung und Energie', 'Deine Einträge von heute'],
+    ['stimmung', 'Stimmung und Energie', 'Deine Einträge, und er bekommt vorab Tipps, wann er dich besonders entlasten kann'],
     ['lust', 'Lust', 'Prognose und deine Einträge'],
     ['symptome', 'Beschwerden', 'Krämpfe, Kopfschmerzen und so weiter'],
     ['notizen', 'Notizen', 'Deine freien Notizen im Tagebuch'],
@@ -838,7 +846,7 @@ function heuteSie() {
 
   html += `<section class="block">
     <h2>So fühlst du dich wahrscheinlich</h2>
-    ${skala('Energie', p.energie)}${skala('Stimmung', p.stimmung)}${skala('Lust', p.lust)}
+    ${skala('Energie', p.energie)}${skala('Lust', p.lust)}
     <p>${esc(ph.gefuehlSie)}</p>
     ${z.verspaetet ? '' : musterKurz(S.eigen, m, z.phase, false)}
     <p class="klein-text">${p.eigen ? 'Berechnet aus dem typischen Verlauf und deinen Einträgen von früheren Zyklen um diesen Zyklustag.' : 'Typischer Verlauf. Je mehr du einträgst, desto mehr passt sich die Vorschau an dich an.'}</p>
@@ -866,48 +874,52 @@ function heuteSie() {
 
 /* ---------- Tipps nach Einträgen ---------- */
 function tippHtml(t) {
-  return `<article class="tipp ${t.dringend ? 'dringend' : ''} ${t.vorwarnung ? 'vorwarnung' : ''}"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>`;
+  return `<article class="tipp ${t.dringend ? 'dringend' : ''} ${t.vorwarnung ? 'vorwarnung' : ''} ${t.gut ? 'gut' : ''}"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p>${studienLinks(t.studien)}</article>`;
 }
 const gross = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /* Welche Beschwerden hatte sie in früheren Zyklen an welchem Zyklustag? (nur vergangene Tage) */
+/* Welche Beschwerden hatte sie in früheren Zyklen an welchem Zyklustag, und an welchen Tagen hat sie überhaupt etwas eingetragen? */
 function symptomMuster(sie, m) {
-  const map = {};
-  if (!sie || !m) return map;
+  const map = {}, beob = {};
+  if (!sie || !m) return { map, beob };
   const h = heute();
   for (const [d, e] of Object.entries(sie.eintraege || {})) {
     if (!e || e.geloescht || d >= h) continue;
-    const sym = nurTexte(e.symptome).filter((x) => hat(INHALT.hilfeSie, x));
-    if (!sym.length) continue;
     const z = zyklusAm(m, d);
     if (!z || z.art !== 'echt') continue;
     const k = schluessel(z);
     if (k[0] === 'h' && !z.komplett) continue;
-    for (const x of sym) {
+    (beob[k] = beob[k] || new Set()).add(z.start);
+    for (const x of nurTexte(e.symptome).filter((y) => hat(INHALT.hilfeSie, y))) {
       map[k] = map[k] || {};
       (map[k][x] = map[k][x] || new Set()).add(z.start);
     }
   }
-  return map;
+  return { map, beob };
 }
-/* Beschwerden, die in mindestens zwei früheren Zyklen um den gleichen Zyklustag (±1) kamen */
+/* Wiederkehrend heißt: Einträge aus mindestens 3 Zyklen um diesen Tag, und in mindestens zwei Dritteln davon war es so.
+   Weniger ist oft Zufall, und eine falsche Vorwarnung kann den Tag schlechter machen, als er wäre (Ruble 1977). */
+const regelmaessig = (treffer, beobachtet) => beobachtet >= 3 && treffer >= 2 && treffer / beobachtet >= 0.66;
+const fenster = (k) => { const n = parseInt(k.slice(1), 10); return [k, k[0] + (n - 1), k[0] + (n + 1)]; };
 function erwarteteBeschwerden(sie, m, tage = 2) {
   if (!sie || !m) return [];
-  const muster = symptomMuster(sie, m);
+  const { map, beob } = symptomMuster(sie, m);
   const out = [];
   for (let i = 1; i <= tage; i++) {
     const z = zyklusAm(m, plus(heute(), i));
     if (!z || z.verspaetet) continue;
-    const k = schluessel(z);
-    const n = parseInt(k.slice(1), 10);
-    const zyklen = {};
-    for (const kk of [k, k[0] + (n - 1), k[0] + (n + 1)]) {
-      for (const [x, set] of Object.entries(muster[kk] || {})) {
+    const zyklen = {}, gesehen = new Set();
+    for (const kk of fenster(schluessel(z))) {
+      (beob[kk] || []).forEach((st) => gesehen.add(st));
+      for (const [x, set] of Object.entries(map[kk] || {})) {
         zyklen[x] = zyklen[x] || new Set();
         set.forEach((st) => zyklen[x].add(st));
       }
     }
-    for (const [x, set] of Object.entries(zyklen)) if (set.size >= 2 && !out.some((o) => o.symptom === x)) out.push({ symptom: x, in: i, zyklen: set.size });
+    for (const [x, set] of Object.entries(zyklen)) {
+      if (regelmaessig(set.size, gesehen.size) && !out.some((o) => o.symptom === x)) out.push({ symptom: x, in: i, zyklen: set.size, von: gesehen.size });
+    }
   }
   return out;
 }
@@ -954,29 +966,50 @@ function wannMeist(tage, phase) {
   if (art === 'h') return md === 1 ? 'meist am Tag vor der Periode' : `meist ${md} Tage vor der Periode`;
   return phase === 'periode' ? `meist am ${md}. Tag der Periode` : `meist um Zyklustag ${md}`;
 }
-/* Eine Phase in Worten. f = Freigabe (bei ihm), null = alles (bei ihr) */
+/* Eine Phase in Zahlen und Worten. f = Freigabe (bei ihm), null = alles (bei ihr).
+   Kein Vergleich mit anderen Frauen: Es geht um sie, nicht um eine Norm. */
 function musterPhase(ph, phase, f) {
   if (!ph || ph.n < 3 || ph.zyklen.size < 2) return null;
   const darf = (x) => !f || (x === 'lust' ? f.lust : x === 'schmerz' ? f.symptome : f.stimmung);
-  const werte = [], vergleich = [];
-  const MEHR = { energie: ['mehr Energie', 'weniger Energie'], stimmung: ['bessere Stimmung', 'gedrücktere Stimmung'], lust: ['mehr Lust', 'weniger Lust'], schmerz: ['stärkere Schmerzen', 'schwächere Schmerzen'] };
-  for (const [x, label] of [['energie', 'Energie'], ['stimmung', 'Stimmung'], ['lust', 'Lust'], ['schmerz', 'Schmerzen']]) {
-    if (!darf(x) || (ph.anzahl[x] || 0) < 2) continue;
-    const v = ph.summe[x] / ph.anzahl[x];
-    const typ = ph.typ[x] / ph.anzahl[x];
-    const grenze = x === 'schmerz' ? 0.5 : 0.6;
-    if (ph.anzahl[x] >= 3 && v - typ >= grenze) vergleich.push(MEHR[x][0]);
-    if (ph.anzahl[x] >= 3 && typ - v >= grenze) vergleich.push(MEHR[x][1]);
-    werte.push(`${label} ${x === 'schmerz' ? schmerzWort(v) : wort(v)}`);
+  const werte = [];
+  for (const [feld, label] of [['energie', 'Energie'], ['stimmung', 'Stimmung'], ['lust', 'Lust'], ['schmerz', 'Schmerzen']]) {
+    if (!darf(feld) || (ph.anzahl[feld] || 0) < 2) continue;
+    const v = ph.summe[feld] / ph.anzahl[feld];
+    werte.push({ feld, v, text: `${label} ${feld === 'schmerz' ? schmerzWort(v) : wort(v)}` });
   }
   const oft = !f || f.symptome
-    ? Object.entries(ph.sym).filter(([, v]) => v.zyklen.size >= 2).sort((a, b) => b[1].zyklen.size - a[1].zyklen.size).slice(0, 4)
-        .map(([x, v]) => { const w = wannMeist(v.tage, phase); return `${x} (in ${v.zyklen.size} von ${ph.zyklen.size} Zyklen${w ? ', ' + w : ''})`; })
+    ? Object.entries(ph.sym)
+        .filter(([, v]) => regelmaessig(v.zyklen.size, ph.zyklen.size))
+        .sort((a, b) => b[1].zyklen.size - a[1].zyklen.size)
+        .map(([x, v]) => ({ x, n: v.zyklen.size, von: ph.zyklen.size, wann: wannMeist(v.tage, phase) }))
     : [];
   if (!werte.length && !oft.length) return null;
-  return { werte, vergleich, oft, n: ph.n, zyklen: ph.zyklen.size };
+  return { werte, oft, n: ph.n, zyklen: ph.zyklen.size };
 }
 const PHASEN_REIHE = ['periode', 'follikel', 'eisprung', 'luteal', 'vorher'];
+const oftText = (o) => `${nomen(o.x)} (in ${o.n} von ${o.von} Zyklen${o.wann ? ', ' + o.wann : ''})`;
+const wert = (t, feld) => t.werte.find((w) => w.feld === feld)?.v;
+/* Stärken in Worten, nur was wirklich gut war */
+function staerken(t) {
+  const out = [];
+  const e = wert(t, 'energie'), st = wert(t, 'stimmung'), l = wert(t, 'lust');
+  if (e >= 3.6) out.push(e >= 4.2 ? 'viel Energie' : 'eher viel Energie');
+  if (st >= 3.8) out.push(st >= 4.2 ? 'gute Stimmung' : 'eher gute Stimmung');
+  if (l >= 3.8) out.push(l >= 4.2 ? 'viel Lust' : 'eher viel Lust');
+  return out;
+}
+function phasenListe(zeilen, oftFilter = () => true) {
+  return `<ul class="muster-liste">${zeilen.map(({ k, t }) => {
+    const oft = t.oft.filter(oftFilter);
+    return `<li>
+      <span class="muster-punkt" style="background:${farbe(k)}"></span>
+      <div><h3>${esc(INHALT.phasen[k].name)}</h3>
+        ${t.werte.length ? `<p>${esc(t.werte.map((w) => w.text).join(', '))}</p>` : ''}
+        ${oft.length ? `<p>Kam regelmäßig: ${esc(oft.map(oftText).join(', '))}</p>` : ''}
+        <p class="klein-text">${t.n} Einträge aus ${t.zyklen} Zyklen</p></div>
+    </li>`;
+  }).join('')}</ul>`;
+}
 function musterBlock(sie, m, fuerIhn) {
   const f = fuerIhn ? sie?.freigabe || {} : null;
   if (f && f.zyklus === false) return '';
@@ -984,66 +1017,92 @@ function musterBlock(sie, m, fuerIhn) {
   const mu = musterNachPhase(sie, m);
   const name = ihrName();
   const zeilen = PHASEN_REIHE.map((k) => ({ k, t: musterPhase(mu.phasen[k], k, f) })).filter((x) => x.t);
-  const titel = fuerIhn ? `So geht es ${esc(name)} meistens` : 'So geht es dir meistens';
   if (!zeilen.length) {
     if (fuerIhn) return '';
     const zz = mu.zyklen.size;
-    return `<section class="block" id="muster"><h2>${titel}</h2>
-      <p>Hier steht bald, wie es dir in jeder Phase normalerweise geht, also wann du viel Energie hast, wann die Stimmung kippt und welche Beschwerden immer wieder kommen.</p>
+    return `<section class="block" id="muster"><h2>Dein Rhythmus</h2>
+      <p>Hier steht bald, in welchen Phasen du meist viel Energie hast und wofür du vorsorgen kannst.</p>
       <p class="klein-text">Dafür braucht die App Einträge aus mindestens zwei Zyklen. Bisher: ${mu.eintraege === 1 ? 'ein Eintrag' : mu.eintraege + ' Einträge'} in ${zz === 1 ? 'einem Zyklus' : zz + ' Zyklen'}.</p>
     </section>`;
   }
   const fehlen = PHASEN_REIHE.filter((k) => !zeilen.some((x) => x.k === k)).map((k) => INHALT.phasen[k].name);
-  return `<section class="block" id="muster"><h2>${titel}</h2>
-    <p class="leise">${fuerIhn ? `Aus ihren Einträgen der letzten Zyklen, nur was sie freigegeben hat.` : 'Aus deinen Einträgen der letzten Zyklen. Daraus kommen auch die Vorschau und die Vorwarnungen.'}</p>
-    <ul class="muster-liste">${zeilen.map(({ k, t }) => `<li>
-      <span class="muster-punkt" style="background:${farbe(k)}"></span>
-      <div><h3>${esc(INHALT.phasen[k].name)}</h3>
-        ${t.werte.length ? `<p>${esc(t.werte.join(', '))}</p>` : ''}
-        ${t.vergleich.length ? `<p>Im Vergleich zu den meisten Frauen: ${esc(t.vergleich.join(', '))}.</p>` : ''}
-        ${t.oft.length ? `<p>Oft: ${esc(t.oft.join(', '))}</p>` : ''}
-        <p class="klein-text">${t.n} Einträge aus ${t.zyklen} Zyklen</p></div>
-    </li>`).join('')}</ul>
-    ${fehlen.length ? `<p class="klein-text">Für ${esc(fehlen.join(', '))} fehlen noch Einträge.</p>` : ''}
+  const fehlenText = fehlen.length ? `<p class="klein-text">Für ${esc(fehlen.join(', '))} fehlen noch Einträge.</p>` : '';
+  if (fuerIhn) {
+    return `<section class="block" id="muster"><h2>So geht es ${esc(name)} meistens</h2>
+      <p class="leise">Aus ihren Einträgen der letzten Zyklen, nur was sie freigegeben hat. Nutz es, um ihr Dinge abzunehmen und Pläne auf gute Tage zu legen. Sprich sie nicht auf ihren Zyklus an.</p>
+      ${phasenListe(zeilen)}${fehlenText}
+    </section>`;
+  }
+  // Bei ihr: zuerst Stärken, dann was beim Planen hilft. Alle Werte nur auf Wunsch.
+  const stark = zeilen.map(({ k, t }) => ({ k, s: staerken(t) })).filter((x) => x.s.length);
+  const ruhig = zeilen.filter(({ t }) => wert(t, 'energie') <= 2.6).map(({ k }) => INHALT.phasen[k].name);
+  const vorsorge = zeilen.flatMap(({ t }) => t.oft.filter((o) => !STIMMUNGS_SYMPTOME.includes(o.x)))
+    .filter((o, i, a) => a.findIndex((x) => x.x === o.x) === i);
+  return `<section class="block" id="muster"><h2>Dein Rhythmus</h2>
+    <p class="leise">Aus deinen Einträgen der letzten Zyklen. Das zeigt, was bisher war, nicht wie es werden muss.</p>
+    ${stark.length ? `<h3 class="unter-titel">Deine starken Phasen</h3><ul class="muster-liste">${stark.map(({ k, s: st }) => `<li><span class="muster-punkt" style="background:${farbe(k)}"></span><div><h3>${esc(INHALT.phasen[k].name)}</h3><p>${esc(gross(st.join(', ')))}</p></div></li>`).join('')}</ul>` : ''}
+    ${ruhig.length || vorsorge.length ? `<h3 class="unter-titel">Gut zum Planen</h3><ul class="planen-liste">
+      ${ruhig.length ? `<li>${esc(ruhig.join(' und '))}: bisher eher wenig Energie. Plan dort lieber weniger ein.</li>` : ''}
+      ${vorsorge.map((o) => `<li><strong>${esc(nomen(o.x))}</strong> kam in ${o.n} von ${o.von} Zyklen${o.wann ? ', ' + esc(o.wann) : ''}. ${esc((INHALT.vorbereitungSie[o.x] || '').replace('{partner}', partnerName()))}</li>`).join('')}
+    </ul>` : ''}
+    <details class="alle-werte"><summary>Alle Werte nach Phase</summary>${phasenListe(zeilen)}</details>
+    ${fehlenText}
   </section>`;
 }
-/* Kurzform für „So fühlst du dich wahrscheinlich“ */
+/* Kurzform für „So fühlst du dich wahrscheinlich“. Bei ihr ohne Stimmung, die spürt sie selbst. */
 function musterKurz(sie, m, phase, fuerIhn) {
   const f = fuerIhn ? sie?.freigabe || {} : null;
   if (f && f.zyklus === false) return '';
   const t = musterPhase(musterNachPhase(sie, m).phasen[phase], phase, f);
   if (!t) return '';
-  const teile = [...t.werte];
-  if (t.oft.length) teile.push('oft ' + t.oft.map((x) => x.replace(/ \(.*$/, '')).join(', '));
-  return `<p class="muster-kurz"><strong>${fuerIhn ? 'Bei ihr' : 'Bei dir'} in dieser Phase bisher meistens:</strong> ${esc(teile.join(', '))}. <button class="link" data-action="muster-zeigen">Ganzes Muster</button></p>`;
+  const teile = t.werte.filter((w) => fuerIhn || w.feld !== 'stimmung').map((w) => w.text);
+  const oft = t.oft.filter((o) => fuerIhn || !STIMMUNGS_SYMPTOME.includes(o.x)).map((o) => nomen(o.x));
+  if (oft.length) teile.push('oft ' + oft.join(', '));
+  if (!teile.length) return '';
+  return `<p class="muster-kurz"><strong>${fuerIhn ? 'Bei ihr' : 'Bei dir'} bisher in dieser Phase:</strong> ${esc(teile.join(', '))}. <button class="link" data-action="muster-zeigen">${fuerIhn ? 'Mehr' : 'Dein Rhythmus'}</button></p>`;
 }
-/* Tiefs, die in mindestens zwei früheren Zyklen um denselben Zyklustag kamen */
-function erwarteteTiefs(m, pers, tage = 2) {
+/* Was um die nächsten Tage in früheren Zyklen regelmäßig so war: wenig/viel Energie, gedrückte Stimmung, Schmerzen */
+const MUSTER_ARTEN = [
+  ['energie', 'tief', (v) => v <= 2.2],
+  ['energie', 'hoch', (v) => v >= 4],
+  ['stimmung', 'tief', (v) => v <= 2.2],
+  ['schmerz', 'hoch', (v) => v >= 1.6],
+];
+function erwarteteMuster(m, pers, tage = 2) {
   const out = [];
   if (!m || !pers) return out;
   for (let i = 1; i <= tage; i++) {
     const z = zyklusAm(m, plus(heute(), i));
     if (!z || z.verspaetet) continue;
-    for (const [f, tief] of [['energie', (v) => v <= 2.2], ['stimmung', (v) => v <= 2.2], ['schmerz', (v) => v >= 1.6]]) {
-      if (out.some((o) => o.feld === f)) continue;
-      const u = persUm(pers, z, f);
-      if (u.anzahl >= 2 && u.zyklen >= 2 && tief(u.mittel)) out.push({ feld: f, in: i, zyklen: u.zyklen });
+    for (const [feld, art, passt] of MUSTER_ARTEN) {
+      if (out.some((o) => o.feld === feld)) continue;
+      const u = persUm(pers, z, feld);
+      const treffer = u.werte.filter((w) => passt(w.mittel)).length;
+      if (regelmaessig(treffer, u.zyklen)) out.push({ feld, art, in: i, zyklen: treffer, von: u.zyklen });
     }
   }
   return out;
 }
-const TIEF_SIE = {
-  energie: ['eher wenig Energie', (n) => `So war es bei dir in ${n} Zyklen um diesen Zyklustag. Plan nichts Anstrengendes ein und geh früh schlafen.`],
-  stimmung: ['vielleicht ein schwerer Tag', (n) => `Deine Stimmung war um diesen Zyklustag bisher oft gedrückt (in ${n} Zyklen). Das sind die Hormone, nicht du. Plan etwas ein, das dir guttut.`],
-  schmerz: ['vielleicht Schmerzen', (n) => `Um diesen Zyklustag hattest du bisher oft Schmerzen (in ${n} Zyklen). Leg Wärmflasche und dein Schmerzmittel bereit.`],
+/* Körperliche Beschwerden und Energie helfen ihr beim Planen. Stimmungsvorwarnungen bekommt sie nicht:
+   Sie spürt ihre Stimmung selbst, und eine Ankündigung kann sie erst auslösen. */
+const STIMMUNGS_SYMPTOME = ['Gereizt', 'Traurig', 'Unruhig'];
+const NOMEN = { 'Müde': 'Müdigkeit', 'Schlecht geschlafen': 'Schlechter Schlaf' };
+const nomen = (x) => NOMEN[x] || x;
+const MUSTER_SIE = {
+  'energie-tief': ['lieber Kraft sparen', (v) => `Um diesen Zyklustag hattest du bisher meist weniger Energie (in ${v.zyklen} von ${v.von} Zyklen). Plan was Ruhiges ein, dann bleibt Luft für dich.`],
+  'energie-hoch': ['viel Energie', (v) => `Um diesen Zyklustag hattest du bisher meist viel Energie (in ${v.zyklen} von ${v.von} Zyklen). Gut für Sport, Treffen oder etwas, das du dir vorgenommen hast.`],
+  'schmerz-hoch': ['an Schmerzmittel denken', (v) => `Um diesen Zyklustag hattest du bisher oft Schmerzen (in ${v.zyklen} von ${v.von} Zyklen). Leg dir Wärmflasche und dein Schmerzmittel bereit. Früh genommen wirkt es meist besser.`],
 };
-const TIEF_ER = {
-  energie: ['hat sie meist wenig Energie', (n, name) => `So war es bei ${name} in ${n} Zyklen um diesen Zyklustag. Nimm ihr etwas ab und plan nichts Großes.`],
-  stimmung: ['ist es oft ein schwerer Tag für sie', (n, name) => `Die Stimmung von ${name} war um diesen Zyklustag bisher oft gedrückt (in ${n} Zyklen). Sei geduldig und frag, was ihr guttut.`],
-  schmerz: ['hat sie oft Schmerzen', (n, name) => `So war es bei ${name} in ${n} Zyklen um diesen Zyklustag. Wärmflasche bereitlegen, Tee kochen, ihr Ruhe lassen.`],
+/* Ihm hilft eine Vorwarnung, um sie zu entlasten. Er soll sie aber nicht auf ihren Zyklus ansprechen:
+   Verständnis und praktische Hilfe entlasten, „Das ist bestimmt PMS“ belastet (Ussher & Perz). */
+const MUSTER_ER = {
+  'energie-tief': ['weniger Energie bei ihr', (v, name) => `Um diesen Zyklustag hatte ${name} bisher meist weniger Energie (in ${v.zyklen} von ${v.von} Zyklen). Nimm ihr Alltagskram ab und plant lieber etwas Ruhiges.`],
+  'energie-hoch': ['gute Tage für Pläne', (v, name) => `Um diesen Zyklustag hatte ${name} bisher meist viel Energie (in ${v.zyklen} von ${v.von} Zyklen). Ein guter Zeitpunkt für einen Ausflug oder etwas, das ihr gemeinsam vorhabt.`],
+  'stimmung-tief': ['besonders für sie da sein', (v, name) => `Um diesen Zyklustag ging es ${name} bisher oft nicht so gut (in ${v.zyklen} von ${v.von} Zyklen). Nimm ihr Arbeit ab, plan nichts Stressiges und frag, was ihr guttut. Sprich sie nicht auf ihren Zyklus an: Ihre Gefühle sind echt, egal woher sie kommen.`],
+  'schmerz-hoch': ['vielleicht Schmerzen bei ihr', (v, name) => `Um diesen Zyklustag hatte ${name} bisher oft Schmerzen (in ${v.zyklen} von ${v.von} Zyklen). Wärmflasche und Tee bereitstellen, ihr Ruhe lassen.`],
 };
-/* Ist dasselbe Tief schon als Beschwerde angekündigt, nicht doppelt warnen */
-const TIEF_SYMPTOM = { energie: ['Müde', 'Schlecht geschlafen'], stimmung: ['Traurig'], schmerz: ['Krämpfe', 'Kopfschmerzen', 'Rückenschmerzen'] };
+/* Ist dasselbe schon als Beschwerde angekündigt, nicht doppelt */
+const MUSTER_SYMPTOM = { 'energie-tief': ['Müde', 'Schlecht geschlafen'], 'stimmung-tief': ['Traurig', 'Gereizt', 'Unruhig'], 'schmerz-hoch': ['Krämpfe', 'Kopfschmerzen', 'Rückenschmerzen'], 'energie-hoch': [] };
 
 function tippsFuerSie(sie, m) {
   const out = [];
@@ -1059,15 +1118,16 @@ function tippsFuerSie(sie, m) {
     if (e.blutung === 3) out.push(mit(INHALT.hilfeSie.starkeBlutung, { dringend: true }));
     if (e.lh === 1) out.push(mit(INHALT.hilfeSie.lhPositiv));
   }
-  const beschwerden = erwarteteBeschwerden(sie, m);
+  const beschwerden = erwarteteBeschwerden(sie, m).filter((v) => !STIMMUNGS_SYMPTOME.includes(v.symptom));
   for (const v of beschwerden) {
     const prep = (INHALT.vorbereitungSie[v.symptom] || 'Plane den Tag etwas ruhiger.').replace('{partner}', name);
-    out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Das kam in ${v.zyklen} deiner letzten Zyklen um diesen Zyklustag. ${prep}`, vorwarnung: true });
+    out.push({ titel: `${gross(relativ(v.in))} vorsorgen: ${nomen(v.symptom)}`, text: `Kam bisher in ${v.zyklen} von ${v.von} Zyklen um diesen Zyklustag. ${prep}`, vorwarnung: true });
   }
-  for (const v of erwarteteTiefs(m, persCache())) {
-    if (beschwerden.some((b) => TIEF_SYMPTOM[v.feld].includes(b.symptom))) continue;
-    const [titel, text] = TIEF_SIE[v.feld];
-    out.push({ titel: `${gross(relativ(v.in))} ${titel}`, text: text(v.zyklen), vorwarnung: true });
+  for (const v of erwarteteMuster(m, persCache())) {
+    const key = v.feld + '-' + v.art;
+    if (!MUSTER_SIE[key] || beschwerden.some((b) => MUSTER_SYMPTOM[key].includes(b.symptom))) continue;
+    const [titel, text] = MUSTER_SIE[key];
+    out.push({ titel: `${gross(relativ(v.in))} ${titel}`, text: text(v), vorwarnung: v.art !== 'hoch' || v.feld === 'schmerz', gut: v.feld === 'energie' && v.art === 'hoch' });
   }
   return out;
 }
@@ -1263,14 +1323,16 @@ function tippsFuerHeute(sie, z, e, w) {
   for (const v of beschwerden) {
     if (!hat(INHALT.reaktionen, v.symptom)) continue;
     const r = INHALT.reaktionen[v.symptom];
-    out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Das kam bei ${ihrName()} in ${v.zyklen} der letzten Zyklen um diesen Zyklustag. ${r.text}`, studien: r.studien, vorwarnung: true });
+    const stimmungsTipp = STIMMUNGS_SYMPTOME.includes(v.symptom) ? ' Sprich sie nicht auf ihren Zyklus an, sei einfach aufmerksam.' : '';
+    out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Kam bei ${ihrName()} bisher in ${v.zyklen} von ${v.von} Zyklen um diesen Zyklustag. ${r.text}${stimmungsTipp}`, studien: r.studien, vorwarnung: true });
   }
   if (f.zyklus !== false) {
     // persCache enthält bei ihm nur freigegebene Werte
-    for (const v of erwarteteTiefs(modellCache(), persCache())) {
-      if (beschwerden.some((b) => TIEF_SYMPTOM[v.feld].includes(b.symptom))) continue;
-      const [titel, text] = TIEF_ER[v.feld];
-      out.push({ titel: `${gross(relativ(v.in))} ${titel}`, text: text(v.zyklen, ihrName()), vorwarnung: true });
+    for (const v of erwarteteMuster(modellCache(), persCache())) {
+      const key = v.feld + '-' + v.art;
+      if (!MUSTER_ER[key] || beschwerden.some((b) => MUSTER_SYMPTOM[key].includes(b.symptom))) continue;
+      const [titel, text] = MUSTER_ER[key];
+      out.push({ titel: `${gross(relativ(v.in))}: ${titel}`, text: text(v, ihrName()), vorwarnung: !(v.feld === 'energie' && v.art === 'hoch'), gut: v.feld === 'energie' && v.art === 'hoch' });
     }
   }
   if (e && f.stimmung) {

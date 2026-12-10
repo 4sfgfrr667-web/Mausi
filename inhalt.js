@@ -272,7 +272,7 @@ INHALT.phasenReihenfolge = ['periode', 'follikel', 'eisprung', 'luteal', 'vorher
 INHALT.wissen = [
   {
     id: 'prognose', titel: 'So rechnet die App', staerke: 'gut', phasen: [], studien: ['bull2019'],
-    text: 'Die App bildet den Durchschnitt der letzten Zyklen. Neuere zählen mehr, und Ausreißer, etwa nach Krankheit, einer Reise oder einer vergessenen Periode, werden nicht mitgerechnet. Wenn sich der Zyklus verändert, folgt die Vorhersage deshalb nach zwei, drei Zyklen. Die Spanne zeigt, wie stark die Zyklen schwanken. Sie ist so gewählt, dass die Periode in etwa 8 von 10 Zyklen hineinfällt. Den Eisprung setzt die App vor die nächste Periode, weil die Zeit nach dem Eisprung (im Schnitt 12,4 Tage) viel stabiler ist als die davor. Bis sie die eigene kennt, rechnet die App mit 13 Tagen. Werden Ovulationstests oder die Morgentemperatur eingetragen, erkennt die App den echten Eisprung, lernt die persönliche Lutealphase und rechnet die nächste Periode von dort aus. Fürs Befinden startet die App mit dem typischen Verlauf aus der Forschung und mischt die eigenen Einträge von früheren Zyklen um denselben Zyklustag hinein. Nach dem Eisprung wird dafür von der nächsten Periode aus rückwärts gezählt, damit die Tage auch bei unterschiedlich langen Zyklen zusammenpassen. Ab zwei Einträgen zum selben Tag zählen die eigenen Werte mehr als der Durchschnitt. Kam etwas in mindestens zwei Zyklen um denselben Tag, warnt die App vorher.',
+    text: 'Die App bildet den Durchschnitt der letzten Zyklen. Neuere zählen mehr, und Ausreißer, etwa nach Krankheit, einer Reise oder einer vergessenen Periode, werden nicht mitgerechnet. Wenn sich der Zyklus verändert, folgt die Vorhersage deshalb nach zwei, drei Zyklen. Die Spanne zeigt, wie stark die Zyklen schwanken. Sie ist so gewählt, dass die Periode in etwa 8 von 10 Zyklen hineinfällt. Den Eisprung setzt die App vor die nächste Periode, weil die Zeit nach dem Eisprung (im Schnitt 12,4 Tage) viel stabiler ist als die davor. Bis sie die eigene kennt, rechnet die App mit 13 Tagen. Werden Ovulationstests oder die Morgentemperatur eingetragen, erkennt die App den echten Eisprung, lernt die persönliche Lutealphase und rechnet die nächste Periode von dort aus. Fürs Befinden startet die App mit dem typischen Verlauf aus der Forschung und mischt die eigenen Einträge von früheren Zyklen um denselben Zyklustag hinein. Nach dem Eisprung wird dafür von der nächsten Periode aus rückwärts gezählt, damit die Tage auch bei unterschiedlich langen Zyklen zusammenpassen. Jeder Zyklus zählt dabei höchstens einmal, damit ein stressiger Monat nicht alles verschiebt. Bei der Stimmung zählt der Durchschnitt doppelt so viel, weil sie viel stärker von Schlaf, Stress und Alltag abhängt als vom Zyklus. Vorab-Tipps gibt es erst, wenn es Einträge aus mindestens drei Zyklen um diesen Tag gibt und es in mindestens zwei Dritteln davon so war.',
     fazit: 'Der Kalender allein liefert eine Schätzung. Mit Ovulationstest oder Temperatur wird sie deutlich genauer.',
   },
   {
@@ -440,6 +440,9 @@ INHALT.vorbereitungSie = {
   'Gereizt': 'Plane etwas ein, das dir guttut, und sag {partner} Bescheid.',
   'Traurig': 'Plane etwas ein, das dir guttut, und sag {partner} Bescheid.',
   'Unruhig': 'Plane etwas Bewegung an der frischen Luft ein.',
+  'Übelkeit': 'Leg dir Ingwertee und leichte Snacks bereit.',
+  'Schmierblutung': 'Leg dir eine Slipeinlage bereit.',
+  'Pickel': 'Gönn deiner Haut abends eine sanfte Pflege.',
 };
 
 INHALT.wunschTipps = {

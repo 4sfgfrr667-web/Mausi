@@ -536,3 +536,8 @@ details.manuell summary { cursor: pointer; color: var(--ink-2); padding: 6px 0; 
 .muster-punkt { width: 12px; height: 12px; border-radius: 50%; margin-top: 5px; }
 .muster-kurz { background: var(--surface); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
 .muster-kurz .link { padding: 0; margin-left: 4px; }
+.tipp.gut { border-left-color: var(--c-follikel); }
+.planen-liste { padding-left: 18px; margin: 6px 0 10px; }
+.planen-liste li { margin: 6px 0; }
+.alle-werte { margin-top: 12px; }
+.alle-werte summary { cursor: pointer; color: var(--ink-2); padding: 6px 0; }
