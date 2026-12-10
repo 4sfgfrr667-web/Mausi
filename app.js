@@ -1113,7 +1113,8 @@ function tagSheet(datum) {
       else if (echt) knoepfe.push(`<button class="knopf zweit" data-action="periode-ende" data-datum="${datum}">Periode endete an diesem Tag</button>`);
       else {
         knoepfe.push(`<button class="knopf zweit" data-action="periode-start" data-datum="${datum}">Periode begann an diesem Tag</button>`);
-        const kurzDavor = (S.eigen.perioden || []).some((p) => !p.geloescht && p.start < datum && tageZwischen(p.start, datum) <= 12);
+        const letzte = (S.eigen.perioden || []).filter((p) => !p.geloescht && p.start < datum).sort((x, y) => (x.start < y.start ? -1 : 1)).pop();
+        const kurzDavor = letzte && tageZwischen(letzte.start, datum) <= 9 && (!letzte.ende || letzte.ende < datum);
         if (kurzDavor) knoepfe.push(`<button class="knopf zweit" data-action="periode-ende" data-datum="${datum}">Periode endete an diesem Tag</button>`);
       }
       html += `<div class="sheet-knoepfe">${knoepfe.join('')}</div>`;
