@@ -1,7 +1,7 @@
 /* Inhalte der App: Phasen, Ernährung, Studien, Tipps.
    Alle Studien wurden über ihre DOI geprüft (Crossref, Dezember 2026), keine ist zurückgezogen.
    Zykluslängen und Blutungsdauer für den Arzt-Hinweis: FIGO 2018 (Munro u. a., doi 10.1002/ijgo.12666).
-   Richtwerte: DGE/ÖGE-Referenzwerte für die Nährstoffzufuhr (Stand 2024),
+   Richtwerte: DGE/ÖGE-Referenzwerte für die Nährstoffzufuhr (3. Auflage, Stand 2025),
    Frauen 25 bis unter 51 Jahre mit Menstruation. */
 'use strict';
 
@@ -22,11 +22,11 @@ INHALT.studien = {
   romans2012: { kurz: 'Romans u. a. 2012', titel: 'Mood and the menstrual cycle: a review of prospective data studies', journal: 'Gender Medicine', doi: '10.1016/j.genm.2012.07.003' },
   armour2019: { kurz: 'Armour u. a. 2019 (Cochrane)', titel: 'Exercise for dysmenorrhoea', journal: 'Cochrane Database of Systematic Reviews', doi: '10.1002/14651858.CD004142.pub4' },
   armour2019b: { kurz: 'Armour u. a. 2019', titel: 'The effectiveness of self-care and lifestyle interventions in primary dysmenorrhea', journal: 'BMC Complementary and Alternative Medicine', doi: '10.1186/s12906-019-2433-8' },
-  yuan2026: { kurz: 'Yuan u. a. 2026', titel: 'Heat therapy for primary dysmenorrhea: a systematic review and meta-analysis', journal: 'Frontiers in Medicine', doi: '10.3389/fmed.2025.1730505' },
   jo2018: { kurz: 'Jo & Lee 2018', titel: 'Heat therapy for primary dysmenorrhea: a systematic review and meta-analysis', journal: 'Scientific Reports', doi: '10.1038/s41598-018-34303-z' },
   daily2015: { kurz: 'Daily u. a. 2015', titel: 'Efficacy of ginger for alleviating the symptoms of primary dysmenorrhea', journal: 'Pain Medicine', doi: '10.1111/pme.12853' },
   rahbar2012: { kurz: 'Rahbar u. a. 2012', titel: 'Effect of omega-3 fatty acids on intensity of primary dysmenorrhea', journal: 'International Journal of Gynecology & Obstetrics', doi: '10.1016/j.ijgo.2011.11.019' },
   pasricha2021: { kurz: 'Pasricha u. a. 2021', titel: 'Iron deficiency', journal: 'The Lancet', doi: '10.1016/S0140-6736(20)32594-0' },
+  munro2023: { kurz: 'Munro 2023', titel: 'Heavy menstrual bleeding, iron deficiency, and iron deficiency anemia: framing the issue', journal: 'International Journal of Gynecology & Obstetrics', doi: '10.1002/ijgo.14943' },
   lynch1980: { kurz: 'Lynch & Cook 1980', titel: 'Interaction of vitamin C and iron', journal: 'Annals of the New York Academy of Sciences', doi: '10.1111/j.1749-6632.1980.tb21325.x' },
   vaucher2012: { kurz: 'Vaucher u. a. 2012', titel: 'Effect of iron supplementation on fatigue in nonanemic menstruating women with low ferritin', journal: 'CMAJ', doi: '10.1503/cmaj.110950' },
   thysjacobs1998: { kurz: 'Thys-Jacobs u. a. 1998', titel: 'Calcium carbonate and the premenstrual syndrome', journal: 'American Journal of Obstetrics and Gynecology', doi: '10.1016/S0002-9378(98)70377-1' },
@@ -42,6 +42,8 @@ INHALT.studien = {
   master2009: { kurz: 'Master u. a. 2009', titel: "A picture's worth: partner photographs reduce experimentally induced pain", journal: 'Psychological Science', doi: '10.1111/j.1467-9280.2009.02444.x' },
   goldstein2018: { kurz: 'Goldstein u. a. 2018', titel: 'Brain-to-brain coupling during handholding is associated with pain reduction', journal: 'PNAS', doi: '10.1073/pnas.1703643115' },
   coan2006: { kurz: 'Coan u. a. 2006', titel: 'Lending a hand: social regulation of the neural response to threat', journal: 'Psychological Science', doi: '10.1111/j.1467-9280.2006.01832.x' },
+  dasharathy2012: { kurz: 'Dasharathy u. a. 2012', titel: 'Menstrual bleeding patterns among regularly menstruating women', journal: 'American Journal of Epidemiology', doi: '10.1093/aje/kwr356' },
+  crawford2016: { kurz: 'Crawford u. a. 2016', titel: 'Prospective evaluation of the impact of intermenstrual bleeding on natural fertility', journal: 'Fertility and Sterility', doi: '10.1016/j.fertnstert.2016.01.015' },
   efsa2023: { kurz: 'EFSA 2023', titel: 'Scientific opinion on the tolerable upper intake level for vitamin B6', journal: 'EFSA Journal', doi: '10.2903/j.efsa.2023.8006' },
   ussher2017: { kurz: 'Ussher & Perz 2017', titel: 'Evaluation of the relative efficacy of a couple cognitive-behaviour therapy for premenstrual disorders', journal: 'PLOS ONE', doi: '10.1371/journal.pone.0175068' },
 };
@@ -50,10 +52,10 @@ INHALT.studien = {
 INHALT.naehrstoffe = {
   eisen: {
     name: 'Eisen', wert: '16 mg',
-    warum: 'Mit jeder Periode verlierst du Eisen. Das ist der häufigste Grund für Eisenmangel bei Frauen, und der macht müde.',
+    warum: 'Mit jeder Periode verlierst du Eisen. Vor allem eine starke Periode ist bei Frauen vor den Wechseljahren der häufigste Grund für Eisenmangel, und der macht müde.',
     quellen: ['Linsen', 'Kichererbsen', 'Haferflocken', 'Kürbiskerne', 'Hirse', 'Spinat', 'Rindfleisch'],
     tipp: 'Kombiniere es mit Vitamin C, z. B. Paprika oder ein Glas Orangensaft. Kaffee und schwarzen Tee lieber eine Stunde Abstand zum Essen.',
-    studien: ['pasricha2021', 'lynch1980'],
+    studien: ['pasricha2021', 'munro2023', 'lynch1980'],
   },
   vitc: {
     name: 'Vitamin C', wert: '95 mg',
@@ -113,7 +115,7 @@ INHALT.ehrlich = 'Dein Bedarf an Vitaminen ändert sich über den Zyklus kaum. W
 INHALT.phasen = {
   periode: {
     name: 'Periode', farbe: 'var(--c-periode)',
-    kurz: 'Die Gebärmutterschleimhaut wird abgestoßen. Die Hormone sind am niedrigsten.',
+    kurz: 'Die Gebärmutterschleimhaut wird abgestoßen. Östrogen und Progesteron sind am niedrigsten.',
     koerper: 'Östrogen und Progesteron sind jetzt niedrig. Viele haben an den ersten beiden Tagen Krämpfe, Rückenschmerzen oder sind müde. Ab Tag 3 wird es meist besser.',
     gefuehlSie: 'Wahrscheinlich brauchst du mehr Ruhe als sonst. Die ersten zwei Tage sind oft die anstrengendsten, danach kommt die Energie langsam zurück.',
     gefuehlEr: 'Wahrscheinlich braucht {name} gerade mehr Ruhe. Die ersten zwei Tage sind oft die anstrengendsten, danach geht es meist bergauf.',
@@ -127,15 +129,15 @@ INHALT.phasen = {
       { name: 'Frischer Ingwertee', text: 'Ein daumengroßes Stück Ingwer in Scheiben, 10 Minuten ziehen lassen, etwas Honig.', tags: [] },
     ],
     fuerSie: [
-      { titel: 'Wärme auf den Bauch', text: 'Wärmflasche oder Wärmepflaster lindern Regelschmerzen nachweislich, ähnlich gut wie Schmerzmittel und mit weniger Nebenwirkungen. Nicht zu heiß und nicht direkt auf die Haut, damit nichts verbrennt.', studien: ['yuan2026', 'jo2018'] },
+      { titel: 'Wärme auf den Bauch', text: 'Ein Wärmepflaster oder eine Wärmflasche auf dem Unterbauch lindert Regelschmerzen. In kleinen Studien half Wärme mindestens so gut wie Ibuprofen oder Paracetamol. Nicht zu heiß und nicht direkt auf die Haut, damit nichts verbrennt.', studien: ['jo2018', 'armour2019b'] },
       { titel: 'Sanft bewegen', text: 'Ein Spaziergang oder ruhiges Yoga. Wer über den ganzen Monat regelmäßig Sport macht, hat im Schnitt deutlich weniger Regelschmerzen.', studien: ['armour2019'] },
       { titel: 'Ingwer probieren', text: 'In Studien half Ingwerpulver (750–2000 mg am Tag) in den ersten 3–4 Tagen gegen Schmerzen. Ingwertee ist ein guter Anfang.', studien: ['daily2015'] },
       { titel: 'Immer müde? Eisen prüfen lassen', text: 'Bei Frauen mit niedrigem Ferritin (unter 50 µg/l) sank die Müdigkeit mit Eisen um fast die Hälfte, mit Placebo um knapp ein Drittel. Lass das beim Arzt messen, statt auf Verdacht Tabletten zu nehmen.', studien: ['vaucher2012'] },
       { titel: 'Wenn nichts hilft', text: 'Schmerzmittel wie Ibuprofen wirken gut gegen Regelschmerzen. Schmerzen, die dich trotzdem lahmlegen, sind nicht normal: Sprich mit deiner Frauenärztin, z. B. wegen Endometriose.' },
     ],
     fuerIhn: [
-      { titel: 'Wärmflasche bringen', text: 'Wärme auf dem Bauch lindert Krämpfe ähnlich gut wie Schmerzmittel. Mach sie warm, bevor sie fragt.', studien: ['yuan2026'] },
-      { titel: 'Hand halten', text: 'Wenn Paare Händchen halten, während sie Schmerzen hat, synchronisieren sich ihre Gehirnwellen, und der Schmerz wird schwächer. Je mehr Mitgefühl er hat, desto stärker der Effekt.', studien: ['goldstein2018'] },
+      { titel: 'Wärmflasche bringen', text: 'Wärme auf dem Bauch lindert Krämpfe, in kleinen Studien mindestens so gut wie Schmerzmittel. Mach sie warm, bevor sie fragt.', studien: ['jo2018'] },
+      { titel: 'Hand halten', text: 'Wenn Paare Händchen halten, während sie Schmerzen hat, synchronisieren sich ihre Gehirnwellen, und der Schmerz wird schwächer. Je besser er einschätzen kann, wie weh es ihr tut, desto stärker der Effekt.', studien: ['goldstein2018'] },
       { titel: 'Koch was Eisenreiches', text: 'Linsen-Dal, Chili con Carne oder Haferflocken mit Kürbiskernen. Dazu Paprika oder Orangensaft fürs Vitamin C.', studien: ['pasricha2021'] },
       { titel: 'Alltag abnehmen', text: 'Einkaufen, Abwasch, Wäsche: Alles, was sie heute nicht machen muss, hilft.' },
       { titel: 'Pläne locker halten', text: 'Couch, Serie, Decke statt großem Programm. Frag einfach: „Was brauchst du gerade?“' },
@@ -171,8 +173,8 @@ INHALT.phasen = {
     name: 'Eisprung', farbe: 'var(--c-eisprung)',
     kurz: 'Das Ei springt. Das sind die fruchtbaren Tage.',
     koerper: 'Das Östrogen erreicht seinen Höhepunkt, dann löst ein Hormonschub den Eisprung aus. Fruchtbar sind etwa die fünf Tage davor und der Tag des Eisprungs. Manche spüren ein kurzes Ziehen im Unterbauch.',
-    gefuehlSie: 'Viele fühlen sich jetzt am energiegeladensten, geselligsten und attraktivsten. Die Lust ist bei vielen am höchsten.',
-    gefuehlEr: 'Viele fühlen sich jetzt am energiegeladensten und geselligsten.',
+    gefuehlSie: 'Viele fühlen sich jetzt attraktiver und sind etwas besser gelaunt. Die Lust ist bei vielen am höchsten.',
+    gefuehlEr: 'Viele fühlen sich jetzt besonders wohl in ihrer Haut und sind etwas besser gelaunt.',
     lustEr: 'Im Durchschnitt ist die Lust jetzt am höchsten. Das ist ein Durchschnitt und kein Versprechen: Ihre Lust zählt, nicht der Kalender.',
     essen: ['ballaststoffe', 'folat', 'vitc', 'omega3'],
     essenText: 'Auch hier gibt es keinen besonderen Bedarf. Viele haben jetzt am wenigsten Appetit. Frisches, Buntes und Ballaststoffe passen gut.',
@@ -186,7 +188,7 @@ INHALT.phasen = {
       { titel: 'Die Energie nutzen', text: 'Wenn du dich gerade stark fühlst: perfekt für anstrengende Workouts, Termine und Treffen.' },
     ],
     fuerIhn: [
-      { titel: 'Date-Abend', text: 'Gut für ein schönes Date: Kochen, Ausgehen, Tanzen. Viele fühlen sich jetzt besonders energiegeladen.' },
+      { titel: 'Date-Abend', text: 'Gut für ein schönes Date: Kochen, Ausgehen, Tanzen. Viele fühlen sich jetzt besonders wohl in ihrer Haut.' },
       { titel: 'Nähe anbieten, nichts erwarten', lust: true, text: 'Rund um den Eisprung sind bei vielen Frauen Lust und Initiative am größten, und Paare haben an den fruchtbaren Tagen im Schnitt etwa ein Viertel öfter Sex. Ihr Ja zählt, nicht der Kalender.', studien: ['bullivant2004', 'wilcox2004', 'roney2013'] },
       { titel: 'An Verhütung denken', text: 'Jetzt ist die Chance auf eine Schwangerschaft am höchsten. Die App-Schätzung ersetzt keine Verhütung.', studien: ['wilcox1995'] },
     ],
@@ -270,7 +272,7 @@ INHALT.phasenReihenfolge = ['periode', 'follikel', 'eisprung', 'luteal', 'vorher
 INHALT.wissen = [
   {
     id: 'prognose', titel: 'So rechnet die App', staerke: 'gut', phasen: [], studien: ['bull2019'],
-    text: 'Die App bildet den Durchschnitt der letzten Zyklen. Neuere zählen mehr, und ein einzelner Ausreißer, etwa nach Krankheit oder einer Reise, wird nicht mitgerechnet. Wenn sich der Zyklus verändert, folgt die Vorhersage deshalb nach zwei, drei Zyklen. Die Spanne zeigt, wie stark die Zyklen schwanken. Den Eisprung setzt die App vor die nächste Periode, weil die Zeit nach dem Eisprung (im Schnitt 12,4 Tage) viel stabiler ist als die davor. Bis sie die eigene kennt, rechnet die App mit 13 Tagen. Werden Ovulationstests oder die Morgentemperatur eingetragen, erkennt die App den echten Eisprung, lernt die persönliche Lutealphase und rechnet die nächste Periode von dort aus.',
+    text: 'Die App bildet den Durchschnitt der letzten Zyklen. Neuere zählen mehr, und Ausreißer, etwa nach Krankheit, einer Reise oder einer vergessenen Periode, werden nicht mitgerechnet. Wenn sich der Zyklus verändert, folgt die Vorhersage deshalb nach zwei, drei Zyklen. Die Spanne zeigt, wie stark die Zyklen schwanken. Sie ist so gewählt, dass die Periode in etwa 8 von 10 Zyklen hineinfällt. Den Eisprung setzt die App vor die nächste Periode, weil die Zeit nach dem Eisprung (im Schnitt 12,4 Tage) viel stabiler ist als die davor. Bis sie die eigene kennt, rechnet die App mit 13 Tagen. Werden Ovulationstests oder die Morgentemperatur eingetragen, erkennt die App den echten Eisprung, lernt die persönliche Lutealphase und rechnet die nächste Periode von dort aus.',
     fazit: 'Der Kalender allein liefert eine Schätzung. Mit Ovulationstest oder Temperatur wird sie deutlich genauer.',
   },
   {
@@ -299,9 +301,9 @@ INHALT.wissen = [
     fazit: 'Regelmäßige Bewegung über den ganzen Monat zahlt sich bei der nächsten Periode aus.',
   },
   {
-    id: 'waerme', titel: 'Wärme wirkt wie ein Schmerzmittel', staerke: 'mittel', phasen: ['periode'], studien: ['yuan2026', 'jo2018'],
-    text: 'Eine Auswertung von 57 Studien mit über 5000 Frauen zeigt: Wärme auf dem Bauch lindert Regelschmerzen. Im Vergleich mit Schmerzmitteln wie Ibuprofen war sie etwa gleich gut und hatte weniger Nebenwirkungen.',
-    fazit: 'Wärmflasche, Kirschkernkissen oder Wärmepflaster sind die einfachste erste Hilfe.',
+    id: 'waerme', titel: 'Wärme hilft wie ein Schmerzmittel', staerke: 'mittel', phasen: ['periode'], studien: ['jo2018', 'armour2019b'],
+    text: 'In mehreren kleinen Studien trugen Frauen ein Wärmepflaster (etwa 39 bis 40 °C) für einige Stunden auf dem Unterbauch. Die Regelschmerzen wurden deutlich schwächer, und im Vergleich mit Ibuprofen oder Paracetamol half die Wärme mindestens genauso gut. Nebenwirkungen waren selten, etwa eine gerötete Haut.',
+    fazit: 'Wärmflasche, Kirschkernkissen oder Wärmepflaster sind die einfachste erste Hilfe. Nicht zu heiß und nicht direkt auf die Haut.',
   },
   {
     id: 'ingwer', titel: 'Ingwer bei Regelschmerzen', staerke: 'hinweis', phasen: ['periode'], studien: ['daily2015'],
@@ -314,8 +316,8 @@ INHALT.wissen = [
     fazit: 'Fettreicher Fisch, Leinöl und Walnüsse sind ohnehin gesund.',
   },
   {
-    id: 'eisen', titel: 'Eisen und Müdigkeit', staerke: 'gut', phasen: ['periode', 'follikel'], studien: ['pasricha2021', 'vaucher2012', 'lynch1980'],
-    text: 'Die Periode ist der häufigste Grund für Eisenmangel bei Frauen. In einer Studie mit 198 müden Frauen, deren Eisenspeicher (Ferritin) unter 50 µg/l lagen, sank die Müdigkeit mit Eisen um 48 %, mit Placebo um 29 %. Vitamin C verbessert die Aufnahme von Eisen aus Pflanzen.',
+    id: 'eisen', titel: 'Eisen und Müdigkeit', staerke: 'gut', phasen: ['periode', 'follikel'], studien: ['pasricha2021', 'munro2023', 'vaucher2012', 'lynch1980'],
+    text: 'Bei Frauen vor den Wechseljahren ist der Blutverlust durch die Periode, vor allem eine starke Periode, der häufigste Grund für Eisenmangel. In einer Studie mit 198 müden Frauen, deren Eisenspeicher (Ferritin) unter 50 µg/l lagen, sank die Müdigkeit mit Eisen um 48 %, mit Placebo um 29 %. Vitamin C verbessert die Aufnahme von Eisen aus Pflanzen.',
     fazit: 'Eisenreich essen, mit Vitamin C kombinieren. Bei dauernder Müdigkeit den Ferritinwert beim Arzt messen lassen.',
   },
   {
@@ -330,7 +332,7 @@ INHALT.wissen = [
   },
   {
     id: 'magnesium', titel: 'Magnesium gegen Wassereinlagerungen', staerke: 'hinweis', phasen: ['vorher'], studien: ['walker1998', 'white2011'],
-    text: 'Wassereinlagerungen nehmen in der zweiten Zyklushälfte zu und sind um den ersten Periodentag am stärksten. In einer kleinen Studie linderten 200 mg Magnesium am Tag Spannungsgefühle und Schwellungen, allerdings erst im zweiten Monat.',
+    text: 'Wassereinlagerungen nehmen in der zweiten Zyklushälfte zu und sind um den ersten Periodentag am stärksten. In einer kleinen Studie linderten 200 mg Magnesium am Tag Brustspannen, Blähbauch und Schwellungen, allerdings erst im zweiten Monat.',
     fazit: 'Nüsse, Kerne, Haferflocken und Vollkorn liefern viel Magnesium.',
   },
   {
@@ -365,7 +367,7 @@ INHALT.wissen = [
   },
   {
     id: 'paar', titel: 'PMS gemeinsam angehen', staerke: 'mittel', phasen: ['vorher', 'luteal'], studien: ['ussher2017'], rolle: 'beide',
-    text: 'In einer Studie mit 83 Frauen mit starkem PMS halfen Gespräche mit einer Therapeutin, allein oder als Paar. In der Paar-Gruppe berichteten aber viel mehr Frauen, dass ihr Partner sie besser versteht und die Beziehung besser geworden ist.',
+    text: 'In einer Studie mit 83 Frauen mit starkem PMS half eine Gesprächstherapie, allein oder als Paar. In der Paar-Gruppe berichteten aber viel mehr Frauen, dass ihr Partner sie besser versteht und die Beziehung besser geworden ist.',
     fazit: 'Verständnis vom Partner macht einen echten Unterschied.',
   },
 ];
@@ -389,7 +391,7 @@ INHALT.wuensche = [
 
 /* Tipps für ihn, ausgelöst durch ihre Einträge oder Wünsche */
 INHALT.reaktionen = {
-  'Krämpfe': { titel: 'Sie hat Krämpfe', text: 'Wärmflasche machen, Hand halten, Ingwertee kochen. Wärme hilft ähnlich gut wie Schmerzmittel.', studien: ['yuan2026', 'goldstein2018'] },
+  'Krämpfe': { titel: 'Sie hat Krämpfe', text: 'Wärmflasche machen, Hand halten, Ingwertee kochen. Wärme hilft in Studien mindestens so gut wie Schmerzmittel.', studien: ['jo2018', 'goldstein2018'] },
   'Rückenschmerzen': { titel: 'Rücken tut weh', text: 'Biete eine sanfte Rückenmassage an oder ein Kirschkernkissen für den unteren Rücken.' },
   'Kopfschmerzen': { titel: 'Sie hat Kopfschmerzen', text: 'Ruhe, gedämpftes Licht, ein großes Glas Wasser. Laute Pläne verschieben.' },
   'Blähbauch': { titel: 'Blähbauch', text: 'Heute lieber gemütlich zu Hause und bequeme Klamotten. Kein Kommentar zum Bauch.' },
@@ -407,7 +409,7 @@ INHALT.reaktionen = {
 
 /* Tipps für sie, ausgelöst durch ihre eigenen Einträge. {partner} wird durch seinen Namen ersetzt. */
 INHALT.hilfeSie = {
-  'Krämpfe': { titel: 'Gegen die Krämpfe', text: 'Wärme auf den Bauch hilft ähnlich gut wie Schmerzmittel. Dazu Ingwertee und, wenn es geht, ein ruhiger Spaziergang.', studien: ['yuan2026', 'daily2015'] },
+  'Krämpfe': { titel: 'Gegen die Krämpfe', text: 'Wärme auf den Bauch hilft in Studien mindestens so gut wie Schmerzmittel. Dazu Ingwertee und, wenn es geht, ein ruhiger Spaziergang.', studien: ['jo2018', 'daily2015'] },
   'Rückenschmerzen': { titel: 'Wärme für den Rücken', text: 'Ein Kirschkernkissen oder eine Wärmflasche auf dem unteren Rücken entspannt die Muskeln. Sanftes Dehnen tut vielen zusätzlich gut.' },
   'Kopfschmerzen': { titel: 'Gegen die Kopfschmerzen', text: 'Trink ein großes Glas Wasser, mach eine Bildschirmpause und gönn dir Ruhe. Kommen sie jeden Monat rund um die Periode, sprich mit deiner Ärztin, dafür gibt es gezielte Hilfe.' },
   'Blähbauch': { titel: 'Blähbauch ist normal', text: 'Wassereinlagerungen gehören zur zweiten Zyklushälfte und sind um den ersten Periodentag am stärksten. Bequeme Kleidung, Bewegung und magnesiumreiches Essen wie Nüsse oder Haferflocken helfen vielen.', studien: ['white2011', 'walker1998'] },
@@ -420,7 +422,7 @@ INHALT.hilfeSie = {
   'Traurig': { titel: 'Sei lieb zu dir', text: 'Schlaf, Stress und Alltag beeinflussen die Stimmung oft stärker als der Zyklus. Rede mit jemandem, dem du vertraust. Wenn du dich jeden Monat vor der Periode richtig niedergeschlagen fühlst, sprich mit deiner Ärztin, das ist gut behandelbar.', studien: ['romans2012'] },
   'Unruhig': { titel: 'Runterkommen', text: 'Ein Spaziergang an der frischen Luft oder ruhiges Atmen (4 Sekunden ein, 6 Sekunden aus) hilft vielen.' },
   'Übelkeit': { titel: 'Gegen die Übelkeit', text: 'Kleine Portionen, Ingwertee und frische Luft helfen vielen. Hält es an, lass es abklären.' },
-  'Schmierblutung': { titel: 'Schmierblutung', text: 'Leichte Schmierblutungen rund um den Eisprung oder kurz vor der Periode sind häufig und meist harmlos. Kommen sie öfter oder ungewöhnlich, lass das abklären.' },
+  'Schmierblutung': { titel: 'Schmierblutung', text: 'Leichte Schmierblutungen in den Tagen vor der Periode sind häufig, in einer Studie in etwa jedem dritten Zyklus. Rund um den Eisprung sind sie seltener, nur etwa 5 von 100 Frauen haben sie. Meist ist das harmlos. Kommen sie oft, nach dem Sex oder stärker als sonst, lass das abklären.', studien: ['crawford2016', 'dasharathy2012'] },
   starkeBlutung: { titel: 'Starke Blutung', text: 'Iss heute eisenreich (Linsen, Haferflocken, Fleisch) mit Vitamin C dazu. Wenn du mehrere Stunden lang jede Stunde wechseln musst oder die Blutung länger als 8 Tage dauert, lass das ärztlich abklären.', studien: ['pasricha2021'] },
   lhPositiv: { titel: 'Ovulationstest positiv', text: 'Dein Eisprung kommt wahrscheinlich in den nächsten ein bis zwei Tagen. Das sind deine fruchtbarsten Tage, wichtig fürs Verhüten genauso wie für einen Kinderwunsch.', studien: ['wilcox1995'] },
 };

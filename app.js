@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -148,7 +148,8 @@ function eisprungMarker(sie, start, ende) {
    - gewichteter Durchschnitt, der jüngste Zyklus zählt am meisten (Gewicht 0,65 hoch Alter),
    - einzelne Ausreißer (mehr als 6 Tage bzw. 3 MAD vom Median) fließen nicht ein,
    - bis drei Zyklen da sind, zählt ihr angegebener Startwert mit,
-   - Spanne aus der gewichteten Standardabweichung,
+   - Spanne: Streuung ihrer Zyklen (leicht zu typischen 2,5 Tagen gezogen, solange es wenige sind)
+     plus Unsicherheit des Durchschnitts; so gewählt, dass die Periode in etwa 8 von 10 Zyklen hineinfällt,
    - Lutealphase (Eisprung bis Periode) persönlich, sobald Eisprünge erkannt wurden, sonst 13 Tage. */
 function modell(sie) {
   if (!sie) return null;
@@ -188,9 +189,12 @@ function modell(sie) {
   const Lroh = summe / sw;
   let sd = 3;
   if (liste.length >= 3) {
-    let v = 0, sw2 = 0;
-    for (const x of liste) { const w = Math.pow(0.65, x.alter); v += w * (x.len - Lroh) ** 2; sw2 += w; }
-    sd = Math.sqrt(v / sw2);
+    const n = liste.length, mu = avg(liste.map((x) => x.len));
+    const s2 = liste.reduce((q, x) => q + (x.len - mu) ** 2, 0) / (n - 1);
+    const v = (2.5 ** 2 + (n - 1) * s2) / n;
+    let V1 = 0, V2 = 0;
+    for (const x of liste) { const w = Math.pow(0.65, x.alter); V1 += w; V2 += w * w; }
+    sd = Math.sqrt(v * (1 + V2 / (V1 * V1)));
   }
   const luts = zyklen.filter((z) => z.marker).map((z) => z.len - z.marker.tag).filter((x) => x >= 7 && x <= 18).slice(-6);
   const lut = luts.length ? Math.round(avg(luts)) : 13;
@@ -206,7 +210,7 @@ function modell(sie) {
     L: clamp(Math.round(Lroh), 18, 60),
     P: clamp(P, 1, 12),
     n: liste.length, alle: zyklen.length, ausreisser,
-    sd, spanne: clamp(Math.round(1.3 * sd), 1, 7),
+    sd, spanne: clamp(Math.round(1.28 * sd), 1, 7),
     lut, lutN: luts.length,
     min: liste.length ? Math.min(...liste.map((x) => x.len)) : null,
     max: liste.length ? Math.max(...liste.map((x) => x.len)) : null,
@@ -215,7 +219,8 @@ function modell(sie) {
 
 function phaseVon(tag, L, P, O) {
   if (tag <= P) return 'periode';
-  if (tag > L) return 'spaet';
+  /* Zyklustag L+1 ist der Tag, an dem die Periode erwartet wird: noch nicht verspätet */
+  if (tag > L + 1) return 'spaet';
   if (tag >= O - 5 && tag <= O + 1) return 'eisprung';
   if (tag < O - 5) return 'follikel';
   if (tag > L - 5) return 'vorher';
@@ -378,6 +383,8 @@ function ausblick(m, pers, tage = 7) {
 function naechstePeriode(m) {
   if (!m || !m.starts.length) return null;
   const h = heute();
+  const z0 = zyklusAm(m, h);
+  if (z0 && z0.aktuell && z0.tag === z0.laenge + 1) return { datum: h, in: 0 };
   for (let i = 1; i <= 70; i++) {
     const d = plus(h, i);
     const z = zyklusAm(m, d);
@@ -429,9 +436,10 @@ function hinweise(m, pers, fuerIhn) {
     out.push(fuerIhn ? `Ihr Eisprung wurde über ${wie} erkannt. Die Vorhersage ist jetzt genauer.` : `Dein Eisprung wurde über ${wie} erkannt. Die Vorhersage ist jetzt genauer.`);
   }
   if (z0.verspaetet) {
-    const sp = z0.tag - z0.laenge;
+    const sp = z0.tag - z0.laenge - 1;
     const tage = sp === 1 ? 'einen Tag' : sp + ' Tage';
-    out.push(fuerIhn ? `Die Periode ist ${tage} später dran als berechnet.` : `Deine Periode ist ${tage} später dran als berechnet.`);
+    const rahmen = sp <= m.spanne ? ' Das liegt noch in der üblichen Spanne.' : '';
+    out.push((fuerIhn ? `Die Periode ist ${tage} später dran als berechnet.` : `Deine Periode ist ${tage} später dran als berechnet.`) + rahmen);
   }
   const np = naechstePeriode(m);
   if (np && np.in <= 7 && !z0.verspaetet) {
@@ -507,7 +515,8 @@ function phasenBlock(z, titel) {
     </div>
     <ul class="pl-liste">${b
       .map((x) => {
-        const jetzt = !z.verspaetet && z.tag >= x.von && z.tag <= x.bis;
+        const t = Math.min(z.tag, z.laenge);
+        const jetzt = !z.verspaetet && t >= x.von && t <= x.bis;
         const name = x.k === 'eisprung' ? (z.eisprungSicher ? 'Eisprung (erkannt)' : 'Eisprung und fruchtbare Tage') : INHALT.phasen[x.k].name;
         return `<li class="${jetzt ? 'jetzt' : ''}"><button data-action="phase-oeffnen" data-phase="${x.k}" data-ziel="${ziel}">
           <span class="perle-mini" style="background:${farbe(x.k)}"></span>
@@ -708,7 +717,7 @@ function onboarding() {
         <label class="feld"><span>Zykluslänge (Tage)</span><input id="ob-laenge" type="number" inputmode="numeric" min="18" max="60" value="${ob.laenge || 28}"></label>
         <label class="feld"><span>Periode dauert (Tage)</span><input id="ob-dauer" type="number" inputmode="numeric" min="1" max="12" value="${ob.dauer || 5}"></label>
       </div>
-      <p class="klein-text">Weißt du es nicht genau? 28 und 5 sind ein guter Start. Nach ein, zwei Zyklen rechnet die App mit deinen echten Werten.</p>
+      <p class="klein-text">Weißt du es nicht genau? 28 und 5 sind ein guter Start. Mit jeder Periode, die du einträgst, rechnet die App mehr mit deinen echten Werten, ab drei Zyklen nur noch damit.</p>
       <p class="fehler" role="alert">${esc(ob.fehler || '')}</p>
       <button class="knopf" data-action="ob-periode">Weiter</button>
     </section>`;
@@ -1131,7 +1140,7 @@ function kalender() {
       const echt = ds <= h ? periodeEcht(m, ds) : null;
       const z = zyklusAm(m, ds);
       if (echt) { cls += ' k-periode'; label += ', Periode'; }
-      else if (z && z.tag <= z.P && (z.art === 'prognose' || ds > h)) { cls += ' k-prognose'; label += ', Periode erwartet'; }
+      else if (z && ((z.tag <= z.P && (z.art === 'prognose' || ds > h)) || (ds === h && z.aktuell && z.tag === z.laenge + 1))) { cls += ' k-prognose'; label += ', Periode erwartet'; }
       else if (z && z.fruchtbar && !z.verspaetet) { cls += ' k-fruchtbar'; label += ', fruchtbar'; }
       if (z && z.eisprungTag && !z.verspaetet) { cls += z.eisprungSicher ? ' k-eisprung k-sicher' : ' k-eisprung'; label += z.eisprungSicher ? ', Eisprung erkannt' : ', Eisprung geschätzt'; }
       if (z && !echt) stil = `--pf:${farbe(z.phase)}`;
@@ -1171,7 +1180,7 @@ function kalender() {
         <div><dt>Periode</dt><dd>${m.P} Tage</dd></div>
         <div><dt>Lutealphase</dt><dd>${m.lut} Tage</dd></div>
       </dl>
-      <p class="klein-text">${m.n >= 1 ? `Berechnet aus ${m.n === 1 ? 'einem vollständigen Zyklus' : m.n + ' vollständigen Zyklen'}${m.n >= 2 ? ` (${m.min} bis ${m.max} Tage)` : ''}, neuere zählen mehr.` : 'Noch geschätzt aus dem Startwert. Ab der zweiten eingetragenen Periode rechnet die App mit echten Werten.'}${m.ausreisser ? ` ${m.ausreisser === 1 ? 'Ein ungewöhnlicher Zyklus wurde' : m.ausreisser + ' ungewöhnliche Zyklen wurden'} nicht mitgerechnet.` : ''} ${m.lutN ? `Die Lutealphase stammt aus ${m.lutN} erkannten Eisprüngen.` : 'Die Lutealphase ist ein Durchschnittswert, bis Eisprünge erkannt wurden.'}</p>
+      <p class="klein-text">${m.n >= 1 ? `Berechnet aus ${m.n === 1 ? 'einem vollständigen Zyklus' : m.n + ' vollständigen Zyklen'}${m.n >= 2 ? ` (${m.min} bis ${m.max} Tage)` : ''}, neuere zählen mehr.` : 'Noch geschätzt aus dem Startwert. Mit jeder eingetragenen Periode fließen echte Werte ein, ab drei vollständigen Zyklen zählen nur noch diese.'}${m.ausreisser ? ` ${m.ausreisser === 1 ? 'Ein ungewöhnlicher Zyklus wurde' : m.ausreisser + ' ungewöhnliche Zyklen wurden'} nicht mitgerechnet.` : ''} ${m.lutN ? `Die Lutealphase stammt aus ${m.lutN} erkannten Eisprüngen.` : 'Die Lutealphase ist ein Durchschnittswert, bis Eisprünge erkannt wurden.'}</p>
       <button class="link" data-action="wissen-prognose">So rechnet die App</button>
     </section>`;
   }
@@ -1198,7 +1207,7 @@ function tagSheet(datum) {
   const echt = m ? periodeEcht(m, datum) : null;
   let html = `<h2>${esc(datumLang(datum))}</h2>`;
   if (z) {
-    html += `<p class="sheet-unter"><span class="perle-mini" style="background:${farbe(z.phase)}"></span>Tag ${z.tag}, ${esc(INHALT.phasen[z.phase].name)}${z.art === 'prognose' || datum > heute() ? ' (Prognose)' : ''}${z.fruchtbar && !z.verspaetet ? ', fruchtbar' : ''}${z.eisprungTag ? ', Eisprung geschätzt' : ''}</p>`;
+    html += `<p class="sheet-unter"><span class="perle-mini" style="background:${farbe(z.phase)}"></span>Tag ${z.tag}, ${esc(INHALT.phasen[z.phase].name)}${z.art === 'prognose' || datum > heute() ? ' (Prognose)' : ''}${z.fruchtbar && !z.verspaetet ? ', fruchtbar' : ''}${z.eisprungTag ? (z.eisprungSicher ? ', Eisprung erkannt' : ', Eisprung geschätzt') : ''}</p>`;
   }
   if (!erIstEr) {
     if (datum <= heute()) {
@@ -1261,7 +1270,7 @@ function essen() {
   <section class="block ehrlich">
     <h2>Ehrlich gesagt</h2>
     <p>${esc(INHALT.ehrlich)}</p>
-    <p class="klein-text">Tageswerte: Referenzwerte der Deutschen Gesellschaft für Ernährung (DGE/ÖGE, 2024) für Frauen von 25 bis 50 Jahren mit Periode. Nahrungsergänzung nur nach Rücksprache mit Ärztin oder Arzt.</p>
+    <p class="klein-text">Tageswerte: Referenzwerte der Deutschen Gesellschaft für Ernährung (DGE/ÖGE, Stand 2025) für Frauen von 25 bis 50 Jahren mit Periode. Nahrungsergänzung nur nach Rücksprache mit Ärztin oder Arzt.</p>
   </section>`;
 }
 function lmChips(quellen) {
@@ -1487,7 +1496,7 @@ function einstellungen() {
   <section class="es">
     <h3>Über Mausi</h3>
     <p class="klein-text">Version ${VERSION}. Die Prognosen sind Schätzungen aus dem Kalender und Durchschnittswerten aus Studien. Keine Verhütung, kein Ersatz für ärztlichen Rat.</p>
-    <p class="klein-text">Nährstoffwerte: DGE/ÖGE-Referenzwerte (2024). Schrift: Fraunces (SIL Open Font License). QR-Codes: qrcode-generator von Kazuhiko Arase (MIT).</p>
+    <p class="klein-text">Nährstoffwerte: DGE/ÖGE-Referenzwerte (Stand 2025). Schrift: Fraunces (SIL Open Font License). QR-Codes: qrcode-generator von Kazuhiko Arase (MIT).</p>
   </section>`;
 }
 

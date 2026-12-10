@@ -2,7 +2,7 @@
 
 Euer privater Zyklus-Kalender für zwei. Sie trägt ihren Zyklus ein und sieht, was ihrem Körper gerade guttut. Er sieht, wo sie im Zyklus ist, wie es ihr wahrscheinlich geht und wie er helfen kann. Dazu kann man sich Fotos und kleine Grüße schicken.
 
-Die App läuft im Browser auf jedem Handy, lässt sich auf den Home-Bildschirm legen und synchronisiert über dieses private Repo. Es gibt keinen fremden Server, kein Tracking und keine Werbung.
+Die App läuft im Browser auf jedem Handy, lässt sich auf den Home-Bildschirm legen und synchronisiert über ein eigenes privates Daten-Repo (siehe unten). Es gibt keinen fremden Server, kein Tracking und keine Werbung.
 
 ## Was die App kann
 
@@ -88,8 +88,8 @@ Mausi schreibt dort nur Artikel, Einkaufsliste und Rezepte hinein, **nichts übe
 ## Wie die Vorhersage funktioniert
 
 - **Zykluslänge:** gewichteter Durchschnitt der letzten bis zu 12 Zyklen. Der jüngste Zyklus zählt am meisten, jeder ältere etwa ein Drittel weniger. Ändert sich ihr Zyklus, folgt die Vorhersage nach zwei, drei Zyklen.
-- **Ausreißer:** Ein einzelner Zyklus, der stark aus der Reihe fällt (mehr als 6 Tage oder dreimal die übliche Abweichung vom Median, z. B. nach Krankheit), wird nicht mitgerechnet.
-- **Spanne:** Aus der Schwankung ihrer Zyklen ergibt sich, in welchem Zeitraum die Periode wahrscheinlich kommt („27. Dez. (25.–29. Dez.)“). Am Anfang ist die Spanne breit, mit jedem Zyklus wird sie schmaler.
+- **Ausreißer:** Zyklen, die stark aus der Reihe fallen, werden nicht mitgerechnet: einer, der mehr als 1,6-mal so lang ist wie die übrigen (meist eine vergessene Periode), und ab vier Zyklen jeder, der mehr als 6 Tage und mehr als dreimal die übliche Abweichung vom Median entfernt liegt (z. B. nach Krankheit).
+- **Spanne:** Aus der Schwankung ihrer Zyklen und der Unsicherheit des Durchschnitts ergibt sich, in welchem Zeitraum die Periode wahrscheinlich kommt („27. Dez. (24.–30. Dez.)“). Bis drei Zyklen da sind, gilt ± 4 Tage, danach passt sich die Spanne daran an, wie regelmäßig ihr Zyklus ist. Sie ist so gewählt, dass die Periode in etwa 8 von 10 Zyklen hineinfällt (in Simulationen rund 80 % bei typischer Schwankung, bei sehr unregelmäßigen Zyklen etwas weniger).
 - **Eisprung:** Die Zeit nach dem Eisprung ist viel stabiler als die davor (im Schnitt 12,4 Tage, Bull u. a. 2019). Deshalb rechnet die App vom erwarteten Periodenbeginn zurück (Standard 13 Tage).
 - **Noch genauer:** Trägt sie unter „Eisprung bestimmen“ Ovulationstests (LH) oder die Temperatur direkt nach dem Aufwachen ein, erkennt die App den echten Eisprung. Positiver LH-Test bedeutet Eisprung meist am Folgetag. Bei der Temperatur gilt die 3-über-6-Regel: drei Messungen über dem Höchstwert der sechs davor, die dritte mindestens 0,2 °C höher. Danach rechnet die App die nächste Periode vom Eisprung aus und lernt ihre persönliche Lutealphase.
 - **Stimmung, Energie und Lust:** typischer Verlauf aus Studien, gemischt mit ihren eigenen Einträgen am gleichen Zyklustag. Je mehr sie einträgt, desto mehr zählt ihr eigenes Muster.
@@ -112,8 +112,8 @@ Der Token liegt nur auf dem jeweiligen Handy. Unter Einstellungen, „Alles auf 
 
 ## Woher die Inhalte kommen
 
-- **Nährstoffe:** DGE/ÖGE-Referenzwerte für die Nährstoffzufuhr (2024), Frauen 25 bis unter 51 Jahre mit Menstruation
-- **Tipps:** 29 Studien und Übersichtsarbeiten, alle mit DOI in `inhalt.js`. Jede DOI wurde geprüft, keine Studie ist zurückgezogen. Die Kennzeichnung „Gut belegt“, „Einige Studien“ oder „Erste Hinweise“ zeigt, wie sicher ein Ergebnis ist.
+- **Nährstoffe:** DGE/ÖGE-Referenzwerte für die Nährstoffzufuhr (3. Auflage, Stand 2025), Frauen 25 bis unter 51 Jahre mit Menstruation
+- **Tipps:** 32 Quellen (Studien, Übersichtsarbeiten und eine Stellungnahme der EU-Behörde EFSA), alle mit DOI in `inhalt.js`. Jede DOI wurde geprüft, keine Quelle ist zurückgezogen. Zyklus- und Blutungsgrenzen im Arzt-Hinweis nach FIGO 2018. Die Kennzeichnung „Gut belegt“, „Einige Studien“ oder „Erste Hinweise“ zeigt, wie sicher ein Ergebnis ist.
 
 ## Grenzen
 
