@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -360,13 +360,14 @@ function persoenlich(sie, m, felder = MUSTER_FELDER) {
 
 /* Ihre Werte um diesen Zyklustag, je Zyklus gemittelt (gleicher Tag voll, Tag davor/danach halb).
    Ein einzelner Zyklus zählt höchstens einfach, damit ein stressiger Monat nicht alles verschiebt. */
-function persUm(pers, z, f) {
+function persUm(pers, z, f, ohne, nurDerTag) {
   const k = schluessel(z);
   const n = parseInt(k.slice(1), 10);
   const proZyklus = {};
-  for (const [kk, g] of [[k, 1], [k[0] + (n - 1), 0.5], [k[0] + (n + 1), 0.5]]) {
+  for (const [kk, g] of nurDerTag ? [[k, 1]] : [[k, 1], [k[0] + (n - 1), 0.5], [k[0] + (n + 1), 0.5]]) {
     const p = pers?.map[kk];
     for (const [st, [su, an]] of Object.entries(p?.zyklen?.[f] || {})) {
+      if (st === ohne) continue;
       const c = (proZyklus[st] = proZyklus[st] || { g: 0, s: 0 });
       c.g += g * an; c.s += g * su;
     }
@@ -880,7 +881,8 @@ const gross = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /* Welche Beschwerden hatte sie in früheren Zyklen an welchem Zyklustag? (nur vergangene Tage) */
 /* Welche Beschwerden hatte sie in früheren Zyklen an welchem Zyklustag, und an welchen Tagen hat sie überhaupt etwas eingetragen? */
-function symptomMuster(sie, m) {
+function symptomMuster(sie, m) { return gemerkt('symptome', sie, m, () => symptomeRechnen(sie, m)); }
+function symptomeRechnen(sie, m) {
   const map = {}, beob = {};
   if (!sie || !m) return { map, beob };
   const h = heute();
@@ -905,26 +907,41 @@ const fenster = (k) => { const n = parseInt(k.slice(1), 10); return [k, k[0] + (
 function erwarteteBeschwerden(sie, m, tage = 2) {
   if (!sie || !m) return [];
   const { map, beob } = symptomMuster(sie, m);
-  const out = [];
-  for (let i = 1; i <= tage; i++) {
-    const z = zyklusAm(m, plus(heute(), i));
-    if (!z || z.verspaetet) continue;
+  const um = (z, nurDerTag) => {
     const zyklen = {}, gesehen = new Set();
-    for (const kk of fenster(schluessel(z))) {
-      (beob[kk] || []).forEach((st) => gesehen.add(st));
+    if (!z || z.verspaetet) return { zyklen, gesehen };
+    for (const kk of nurDerTag ? [schluessel(z)] : fenster(schluessel(z))) {
+      (beob[kk] || []).forEach((st) => st !== z.start && gesehen.add(st));
       for (const [x, set] of Object.entries(map[kk] || {})) {
         zyklen[x] = zyklen[x] || new Set();
-        set.forEach((st) => zyklen[x].add(st));
+        set.forEach((st) => st !== z.start && zyklen[x].add(st));
       }
     }
+    return { zyklen, gesehen };
+  };
+  const heuteSchon = um(zyklusAm(m, heute()), true);
+  const out = [];
+  for (let i = 1; i <= tage; i++) {
+    const { zyklen, gesehen } = um(zyklusAm(m, plus(heute(), i)));
     for (const [x, set] of Object.entries(zyklen)) {
-      if (regelmaessig(set.size, gesehen.size) && !out.some((o) => o.symptom === x)) out.push({ symptom: x, in: i, zyklen: set.size, von: gesehen.size });
+      if (!regelmaessig(set.size, gesehen.size) || out.some((o) => o.symptom === x)) continue;
+      const h0 = heuteSchon.zyklen[x];
+      if (h0 && regelmaessig(h0.size, heuteSchon.gesehen.size)) continue; // ist heute schon dran
+      out.push({ symptom: x, in: i, zyklen: set.size, von: gesehen.size });
     }
   }
   return out;
 }
 /* Wie es ihr in den Phasen bisher meistens ging (nur vergangene und heutige Einträge) */
-function musterNachPhase(sie, m) {
+const _memo = new Map();
+function gemerkt(name, sie, m, rechnen) {
+  if (!sie || !m || m !== modellCache()) return rechnen();
+  const key = name + '|' + (sie === S.eigen ? 'e' : 'p') + '|' + _mcKey;
+  if (!_memo.has(key)) { if (_memo.size > 20) _memo.clear(); _memo.set(key, rechnen()); }
+  return _memo.get(key);
+}
+function musterNachPhase(sie, m) { return gemerkt('muster', sie, m, () => musterRechnen(sie, m)); }
+function musterRechnen(sie, m) {
   const out = { phasen: {}, zyklen: new Set(), eintraege: 0 };
   if (!sie || !m) return out;
   const h = heute();
@@ -1071,17 +1088,21 @@ const MUSTER_ARTEN = [
 function erwarteteMuster(m, pers, tage = 2) {
   const out = [];
   if (!m || !pers) return out;
-  for (let i = 1; i <= tage; i++) {
-    const z = zyklusAm(m, plus(heute(), i));
-    if (!z || z.verspaetet) continue;
-    for (const [feld, art, passt] of MUSTER_ARTEN) {
-      if (out.some((o) => o.feld === feld)) continue;
-      const u = persUm(pers, z, feld);
-      const treffer = u.werte.filter((w) => passt(w.mittel)).length;
-      if (regelmaessig(treffer, u.zyklen)) out.push({ feld, art, in: i, zyklen: treffer, von: u.zyklen });
+  const pruefe = (z, passt, feld, nurDerTag) => {
+    if (!z || z.verspaetet) return null;
+    const u = persUm(pers, z, feld, z.start, nurDerTag);
+    const treffer = u.werte.filter((w) => passt(w.mittel)).length;
+    return regelmaessig(treffer, u.zyklen) ? { zyklen: treffer, von: u.zyklen } : null;
+  };
+  const z0 = zyklusAm(m, heute());
+  for (const [feld, art, passt] of MUSTER_ARTEN) {
+    if (pruefe(z0, passt, feld, true)) continue; // war an genau diesem Tag schon so: nicht ankündigen, das merkt sie selbst
+    for (let i = 1; i <= tage; i++) {
+      const r = pruefe(zyklusAm(m, plus(heute(), i)), passt, feld);
+      if (r && !out.some((o) => o.feld === feld)) { out.push({ feld, art, in: i, ...r }); break; }
     }
   }
-  return out;
+  return out.sort((a, b) => a.in - b.in);
 }
 /* Körperliche Beschwerden und Energie helfen ihr beim Planen. Stimmungsvorwarnungen bekommt sie nicht:
    Sie spürt ihre Stimmung selbst, und eine Ankündigung kann sie erst auslösen. */
@@ -1766,7 +1787,7 @@ function vorratEinstellungen() {
         <label class="feld"><span>Ordner</span><input type="text" id="vr-ordner" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(vr.ordner ?? 'haushalte')}"></label>
         <label class="feld"><span>Branch</span><input type="text" id="vr-branch" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(vr.branch ?? 'main')}"></label>
       </div>
-      <label class="feld"><span>Token (leer lassen, wenn dein Mausi-Token auch das Vorrat-Repo darf)</span><input type="password" id="vr-token" autocomplete="off" placeholder="github_pat_…"></label>
+      <label class="feld"><span>Token (leer lassen, wenn dein Mausi-Token auch das Vorrat-Repo darf)</span><input type="password" id="vr-token" autocomplete="off" placeholder="github_pat_…" value="${esc(vr.token || '')}"></label>
       <p class="fehler" role="alert">${esc(vr.fehler || '')}</p>
       ${vr.tokenLink && !vr.laeuft ? `<div class="hinweis-box">So bekommst du einen passenden Token:
         <ol>
@@ -1995,8 +2016,8 @@ function vrFormular() {
   vr.repo = $('#vr-repo')?.value.trim() ?? vr.repo;
   vr.ordner = $('#vr-ordner')?.value.trim() ?? vr.ordner;
   vr.branch = $('#vr-branch')?.value.trim() ?? vr.branch;
-  const tok = $('#vr-token')?.value.trim();
-  if (tok) vr.token = tok;
+  const feld = $('#vr-token');
+  if (feld) vr.token = feld.value.trim() || undefined;
   return vr;
 }
 
@@ -2056,7 +2077,8 @@ const AKTION = {
     if (!lm || lm.laeuft || !VR.verbunden()) return;
     const z = lebensmittelZutat(lm.chip);
     lm.menge = $('#lm-menge')?.value || '';
-    const menge = Math.round(parseFloat(lm.menge.replace(',', '.')) * 1000) / 1000;
+    const roh = lm.menge.trim().replace(/\s/g, '');
+    const menge = Math.round(parseFloat((/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(roh) ? roh.replace(/\./g, '') : roh).replace(',', '.')) * 1000) / 1000;
     if (!(menge > 0 && menge < 100000)) { lm.fehler = 'Bitte eine Menge eingeben.'; sheetErneuern(lmSheetInhalt()); return; }
     lm.laeuft = true;
     lm.fehler = '';
@@ -2962,8 +2984,10 @@ const VR = {
   cfg() {
     const v = S.config?.vorrat;
     if (!v) return null;
-    const vk = v.vonVorrat ? vorratKonfig() : null;
-    if (vk) return { owner: vk.owner, repo: vk.repo, branch: vk.branch, dir: vk.dir, token: vk.token };
+    if (v.vonVorrat) {
+      const vk = vorratKonfig();
+      return vk ? { owner: vk.owner, repo: vk.repo, branch: vk.branch, dir: vk.dir, token: vk.token } : null;
+    }
     return { owner: v.owner, repo: v.repo, branch: v.branch || 'main', dir: v.dir || 'haushalte', token: v.token || S.config.sync?.token || '' };
   },
   verbunden() { const v = S.config?.vorrat; const c = this.cfg(); return !!(v && v.haushalt && c && c.token && c.owner && c.repo); },
@@ -3061,7 +3085,7 @@ function vBedarf(vd, zutaten, faktor) {
       const [km, ke] = INHALT.vorratsartikel[z.name] || [1, 'Pkg'];
       const da = !!(p && vVorrat(vd, p.id).length);
       const gelistet = !!(p && vd.shopping.some((x) => !x.checked && vAufloesen(vd, x.productId) === p.id));
-      return { ...z, p, brauche: `${z.menge * faktor} ${z.einheit}`, kaufen: { menge: km, einheit: ke }, status: da ? 'da' : gelistet ? 'liste' : 'fehlt', vorschlag: !da && !gelistet };
+      return { ...z, p, brauche: vMenge(vRund(z.menge * faktor), z.einheit), kaufen: { menge: km, einheit: ke }, status: da ? 'da' : gelistet ? 'liste' : 'fehlt', vorschlag: !da && !gelistet };
     }
     const brauche = vRund(z.menge * faktor);
     const habe = p ? vHabe(vd, p.id, z.einheit) : { q: 0, anders: [] };
@@ -3083,7 +3107,8 @@ async function vEintragen(auswahl, rezept) {
   for (let versuch = 0; versuch < 4; versuch++) {
     const r = await GH.lesen(pfad, null, c);
     if (r.status === 404) throw new GhFehler('Diesen Haushalt gibt es im Vorratsplaner nicht mehr.');
-    const roh = jsonAus(r.bytes);
+    let roh;
+    try { roh = jsonAus(r.bytes); } catch { throw new GhFehler('Die Datei dieses Haushalts lässt sich nicht lesen.'); }
     if (roh && roh.removedAt) throw new GhFehler('Dieser Haushalt wurde im Vorratsplaner gelöscht. Wähle in den Einstellungen einen anderen.');
     const vd = vVorbereiten(roh);
     const t = jetzt();
@@ -3099,15 +3124,15 @@ async function vEintragen(auswahl, rezept) {
     if (rezept) {
       rid = 'r-mausi-' + vSlug(rezept.name);
       // Esslöffel-Zutaten speichert der Vorratsplaner als „nach Bedarf“ (Menge 0): er kauft sie nur, wenn keine daheim ist
-      const zutaten = rezept.zutaten.map(zutatAus).map((z) => {
+      const zutaten = vd.recipes.some((x) => x.id === rid) ? [] : rezept.zutaten.map(zutatAus).map((z) => {
         const loeffel = z.einheit === 'EL' || z.einheit === 'TL';
         const einheit = loeffel ? (INHALT.vorratsartikel[z.name] || [1, 'Pkg'])[1] : z.einheit;
         return { productId: produktFuer(z, einheit).id, qty: loeffel ? 0 : z.menge, unit: einheit };
       });
-      let rec = vd.recipes.find((x) => x.id === rid);
-      if (!rec) { rec = { id: rid }; vd.recipes.push(rec); }
-      Object.assign(rec, { name: rezept.name, emoji: rezept.emoji || '🍽', servings: rezept.portionen || 2, ingredients: zutaten, notes: rezept.zubereitung || '', links: rec.links || [], updatedAt: t });
-      delete vd.deleted[rid];
+      if (!vd.recipes.some((x) => x.id === rid)) {
+        vd.recipes.push({ id: rid, name: rezept.name, emoji: rezept.emoji || '🍽', servings: rezept.portionen || 2, ingredients: zutaten, notes: rezept.zubereitung || '', links: [], updatedAt: t });
+        delete vd.deleted[rid];
+      }
     }
     for (const a of auswahl) {
       const p = produktFuer(a, a.kaufen.einheit);
