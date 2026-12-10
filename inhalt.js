@@ -1,5 +1,6 @@
 /* Inhalte der App: Phasen, Ernährung, Studien, Tipps.
-   Alle Studien wurden über ihre DOI geprüft (Crossref, Dezember 2026).
+   Alle Studien wurden über ihre DOI geprüft (Crossref, Dezember 2026), keine ist zurückgezogen.
+   Zykluslängen und Blutungsdauer für den Arzt-Hinweis: FIGO 2018 (Munro u. a., doi 10.1002/ijgo.12666).
    Richtwerte: DGE/ÖGE-Referenzwerte für die Nährstoffzufuhr (Stand 2024),
    Frauen 25 bis unter 51 Jahre mit Menstruation. */
 'use strict';
@@ -41,6 +42,7 @@ INHALT.studien = {
   master2009: { kurz: 'Master u. a. 2009', titel: "A picture's worth: partner photographs reduce experimentally induced pain", journal: 'Psychological Science', doi: '10.1111/j.1467-9280.2009.02444.x' },
   goldstein2018: { kurz: 'Goldstein u. a. 2018', titel: 'Brain-to-brain coupling during handholding is associated with pain reduction', journal: 'PNAS', doi: '10.1073/pnas.1703643115' },
   coan2006: { kurz: 'Coan u. a. 2006', titel: 'Lending a hand: social regulation of the neural response to threat', journal: 'Psychological Science', doi: '10.1111/j.1467-9280.2006.01832.x' },
+  efsa2023: { kurz: 'EFSA 2023', titel: 'Scientific opinion on the tolerable upper intake level for vitamin B6', journal: 'EFSA Journal', doi: '10.2903/j.efsa.2023.8006' },
   ussher2017: { kurz: 'Ussher & Perz 2017', titel: 'Evaluation of the relative efficacy of a couple cognitive-behaviour therapy for premenstrual disorders', journal: 'PLOS ONE', doi: '10.1371/journal.pone.0175068' },
 };
 
@@ -82,8 +84,8 @@ INHALT.naehrstoffe = {
     name: 'Vitamin B6', wert: '1,4 mg',
     warum: 'Studien deuten darauf hin, dass B6 PMS-Stimmungstiefs lindern kann. Aus Lebensmitteln ist das unbedenklich.',
     quellen: ['Kichererbsen', 'Lachs', 'Hähnchen', 'Kartoffeln', 'Bananen', 'Walnüsse', 'Vollkorn'],
-    tipp: 'Hochdosierte B6-Tabletten nur nach Rücksprache mit der Ärztin: Zu viel über längere Zeit kann Nerven schädigen.',
-    studien: ['wyatt1999'],
+    tipp: 'Hochdosierte B6-Tabletten nur nach Rücksprache mit der Ärztin: Zu viel über längere Zeit kann Nerven schädigen. Die EU-Behörde EFSA hält höchstens 12 mg am Tag aus allen Quellen für dauerhaft sicher.',
+    studien: ['wyatt1999', 'efsa2023'],
   },
   folat: {
     name: 'Folat', wert: '300 µg',
@@ -125,10 +127,10 @@ INHALT.phasen = {
       { name: 'Frischer Ingwertee', text: 'Ein daumengroßes Stück Ingwer in Scheiben, 10 Minuten ziehen lassen, etwas Honig.', tags: [] },
     ],
     fuerSie: [
-      { titel: 'Wärme auf den Bauch', text: 'Wärmflasche oder Wärmepflaster lindern Regelschmerzen nachweislich, ähnlich gut wie Schmerzmittel und ohne deren Nebenwirkungen.', studien: ['yuan2026', 'jo2018'] },
+      { titel: 'Wärme auf den Bauch', text: 'Wärmflasche oder Wärmepflaster lindern Regelschmerzen nachweislich, ähnlich gut wie Schmerzmittel und mit weniger Nebenwirkungen. Nicht zu heiß und nicht direkt auf die Haut, damit nichts verbrennt.', studien: ['yuan2026', 'jo2018'] },
       { titel: 'Sanft bewegen', text: 'Ein Spaziergang oder ruhiges Yoga. Wer über den ganzen Monat regelmäßig Sport macht, hat im Schnitt deutlich weniger Regelschmerzen.', studien: ['armour2019'] },
       { titel: 'Ingwer probieren', text: 'In Studien half Ingwerpulver (750–2000 mg am Tag) in den ersten 3–4 Tagen gegen Schmerzen. Ingwertee ist ein guter Anfang.', studien: ['daily2015'] },
-      { titel: 'Immer müde? Eisen prüfen lassen', text: 'Bei Frauen mit niedrigem Ferritin (unter 50 µg/l) halbierte eine Eisenkur die Müdigkeit fast. Lass das beim Arzt messen, statt auf Verdacht Tabletten zu nehmen.', studien: ['vaucher2012'] },
+      { titel: 'Immer müde? Eisen prüfen lassen', text: 'Bei Frauen mit niedrigem Ferritin (unter 50 µg/l) sank die Müdigkeit mit Eisen um fast die Hälfte, mit Placebo um knapp ein Drittel. Lass das beim Arzt messen, statt auf Verdacht Tabletten zu nehmen.', studien: ['vaucher2012'] },
       { titel: 'Wenn nichts hilft', text: 'Schmerzmittel wie Ibuprofen wirken gut gegen Regelschmerzen. Schmerzen, die dich trotzdem lahmlegen, sind nicht normal: Sprich mit deiner Frauenärztin, z. B. wegen Endometriose.' },
     ],
     fuerIhn: [
@@ -137,7 +139,7 @@ INHALT.phasen = {
       { titel: 'Koch was Eisenreiches', text: 'Linsen-Dal, Chili con Carne oder Haferflocken mit Kürbiskernen. Dazu Paprika oder Orangensaft fürs Vitamin C.', studien: ['pasricha2021'] },
       { titel: 'Alltag abnehmen', text: 'Einkaufen, Abwasch, Wäsche: Alles, was sie heute nicht machen muss, hilft.' },
       { titel: 'Pläne locker halten', text: 'Couch, Serie, Decke statt großem Programm. Frag einfach: „Was brauchst du gerade?“' },
-      { titel: 'Ein Foto von dir schicken', text: 'In einem Experiment spürten Frauen weniger Schmerz, wenn sie ein Foto ihres Partners ansahen, sogar etwas weniger als beim Händchenhalten.', studien: ['master2009'] },
+      { titel: 'Ein Foto von dir schicken', text: 'In einem Experiment spürten Frauen weniger Schmerz, wenn sie ein Foto ihres Partners ansahen, etwa so wenig wie beim Händchenhalten.', studien: ['master2009'] },
     ],
   },
   follikel: {
@@ -233,12 +235,12 @@ INHALT.phasen = {
     fuerSie: [
       { titel: 'Calcium gegen PMS', text: 'In einer großen Studie sanken PMS-Beschwerden mit 1200 mg Calcium am Tag nach drei Zyklen um 48 %, mit Placebo um 30 %.', studien: ['thysjacobs1998'] },
       { titel: 'Schlaf schützen', text: 'Vor und während der Periode schlafen viele schlechter. Feste Zeiten, kühles Zimmer und weniger Bildschirm am Abend helfen.', studien: ['bakerlee2018'] },
-      { titel: 'Mit ihm reden', text: 'Paare, die gemeinsam über PMS sprachen, kamen damit besser klar als Frauen, die allein daran arbeiteten.', studien: ['ussher2017'] },
+      { titel: 'Mit ihm reden', text: 'In einer Studie kamen Frauen, die gemeinsam mit ihrem Partner an PMS arbeiteten, im Alltag besser damit klar als Frauen, die allein eine Therapie machten.', studien: ['ussher2017'] },
       { titel: 'Wenn es dich stark belastet', text: 'Wenn du dich jeden Monat vor der Periode richtig niedergeschlagen fühlst, sprich mit deiner Ärztin. Das kann eine PMDS sein, und die ist gut behandelbar.' },
     ],
     fuerIhn: [
       { titel: 'Nicht persönlich nehmen', text: 'Wenn sie gereizt ist, liegt es nicht unbedingt an dir. Sag nie „Hast du deine Tage?“. Frag lieber: „Willst du reden oder lieber Ruhe?“' },
-      { titel: 'Zuhören statt lösen', text: 'Paare, die PMS gemeinsam angehen, kommen besser damit klar. Verständnis vom Partner war der größte Unterschied.', studien: ['ussher2017'] },
+      { titel: 'Zuhören statt lösen', text: 'Paare, die PMS gemeinsam angehen, kommen besser damit klar. In der Paar-Gruppe sagten viel mehr Frauen, dass ihr Partner sie jetzt besser versteht.', studien: ['ussher2017'] },
       { titel: 'Schon mal vorsorgen', text: 'Wärmflasche bereitlegen, Tampons oder Binden checken, ihre Lieblingssnacks einkaufen.' },
       { titel: 'Ruhige Abende', text: 'Sie schläft jetzt wahrscheinlich schlechter. Keine schweren Gespräche spät abends, lieber früh zur Ruhe kommen.', studien: ['bakerlee2018'] },
     ],
@@ -254,7 +256,7 @@ INHALT.phasen = {
     essenText: 'Iss weiter so, wie es dir guttut. Calcium und Magnesium helfen bei PMS, Eisen bereitet auf die Periode vor.',
     gerichte: [],
     fuerSie: [
-      { titel: 'Zyklen schwanken', text: 'Nur etwa 13 % der Zyklen dauern genau 28 Tage. Der Eisprung verschiebt sich am häufigsten.', studien: ['bull2019'] },
+      { titel: 'Zyklen schwanken', text: 'Nur etwa 13 % der Zyklen dauern genau 28 Tage. Meist verschiebt sich der Eisprung, die Zeit danach bleibt fast gleich.', studien: ['bull2019'] },
     ],
     fuerIhn: [
       { titel: 'Ruhig bleiben', text: 'Eine späte Periode ist häufig. Druck oder Fragen im Minutentakt helfen nicht. Da sein hilft.' },
@@ -268,7 +270,7 @@ INHALT.phasenReihenfolge = ['periode', 'follikel', 'eisprung', 'luteal', 'vorher
 INHALT.wissen = [
   {
     id: 'prognose', titel: 'So rechnet die App', staerke: 'gut', phasen: [], studien: ['bull2019'],
-    text: 'Die App bildet den Durchschnitt der letzten Zyklen. Neuere zählen mehr, und ein einzelner Ausreißer, etwa nach Krankheit oder einer Reise, wird nicht mitgerechnet. Wenn sich der Zyklus verändert, folgt die Vorhersage deshalb nach zwei, drei Zyklen. Die Spanne zeigt, wie stark die Zyklen schwanken. Den Eisprung setzt die App vor die nächste Periode, weil die Zeit nach dem Eisprung (im Schnitt 12,4 Tage) viel stabiler ist als die davor. Werden Ovulationstests oder die Morgentemperatur eingetragen, erkennt die App den echten Eisprung, lernt die persönliche Lutealphase und rechnet die nächste Periode von dort aus.',
+    text: 'Die App bildet den Durchschnitt der letzten Zyklen. Neuere zählen mehr, und ein einzelner Ausreißer, etwa nach Krankheit oder einer Reise, wird nicht mitgerechnet. Wenn sich der Zyklus verändert, folgt die Vorhersage deshalb nach zwei, drei Zyklen. Die Spanne zeigt, wie stark die Zyklen schwanken. Den Eisprung setzt die App vor die nächste Periode, weil die Zeit nach dem Eisprung (im Schnitt 12,4 Tage) viel stabiler ist als die davor. Bis sie die eigene kennt, rechnet die App mit 13 Tagen. Werden Ovulationstests oder die Morgentemperatur eingetragen, erkennt die App den echten Eisprung, lernt die persönliche Lutealphase und rechnet die nächste Periode von dort aus.',
     fazit: 'Der Kalender allein liefert eine Schätzung. Mit Ovulationstest oder Temperatur wird sie deutlich genauer.',
   },
   {
@@ -322,8 +324,8 @@ INHALT.wissen = [
     fazit: 'Joghurt, Käse, calciumreiches Mineralwasser und grünes Gemüse decken viel ab.',
   },
   {
-    id: 'b6', titel: 'Vitamin B6 und PMS-Stimmung', staerke: 'hinweis', phasen: ['luteal', 'vorher'], studien: ['wyatt1999'],
-    text: 'Eine Übersicht über neun Studien deutet darauf hin, dass bis zu 100 mg B6 am Tag PMS und Stimmungstiefs lindern können. Die Studien waren allerdings von geringer Qualität.',
+    id: 'b6', titel: 'Vitamin B6 und PMS-Stimmung', staerke: 'hinweis', phasen: ['luteal', 'vorher'], studien: ['wyatt1999', 'efsa2023'],
+    text: 'Eine Übersicht über neun Studien deutet darauf hin, dass bis zu 100 mg B6 am Tag PMS und Stimmungstiefs lindern können. Die Studien waren allerdings von geringer Qualität. Inzwischen weiß man mehr über die Nebenwirkungen: Die EU-Behörde EFSA hält seit 2023 höchstens 12 mg am Tag für dauerhaft sicher, darüber drohen Nervenschäden.',
     fazit: 'Aus dem Essen (Kichererbsen, Lachs, Bananen) ist B6 unbedenklich. Hohe Dosen als Tablette nur mit ärztlichem Rat.',
   },
   {
@@ -353,7 +355,7 @@ INHALT.wissen = [
   },
   {
     id: 'foto', titel: 'Ein Foto vom Partner lindert Schmerz', staerke: 'hinweis', phasen: ['periode'], studien: ['master2009'], rolle: 'beide',
-    text: 'In einem Experiment mit 25 Paaren spürten die Frauen weniger Schmerz, wenn sie ein Foto ihres Partners ansahen. Der Effekt war sogar etwas stärker als beim Händchenhalten. Fotos von Fremden oder Gegenständen halfen nicht.',
+    text: 'In einem Experiment mit 25 Paaren spürten die Frauen weniger Schmerz, wenn sie ein Foto ihres Partners ansahen. Das half etwa so gut, wie seine Hand zu halten. Fotos von Fremden oder Gegenständen halfen nicht.',
     fazit: 'Darum gibt es in dieser App Fotos und Grüße.',
   },
   {
@@ -370,8 +372,8 @@ INHALT.wissen = [
 
 INHALT.arzt = [
   'Schmerzen, die trotz Schmerzmittel deinen Alltag lahmlegen',
-  'Blutungen, die länger als 7 Tage dauern oder sehr stark sind',
-  'Zyklen, die regelmäßig kürzer als 21 oder länger als 35 Tage sind',
+  'Blutungen, die länger als 8 Tage dauern oder sehr stark sind',
+  'Zyklen, die regelmäßig kürzer als 24 oder länger als 38 Tage sind',
   'Eine Periode, die mehr als eine Woche ausbleibt',
   'Niedergeschlagenheit vor der Periode, die dich jeden Monat stark belastet',
 ];
@@ -419,7 +421,7 @@ INHALT.hilfeSie = {
   'Unruhig': { titel: 'Runterkommen', text: 'Ein Spaziergang an der frischen Luft oder ruhiges Atmen (4 Sekunden ein, 6 Sekunden aus) hilft vielen.' },
   'Übelkeit': { titel: 'Gegen die Übelkeit', text: 'Kleine Portionen, Ingwertee und frische Luft helfen vielen. Hält es an, lass es abklären.' },
   'Schmierblutung': { titel: 'Schmierblutung', text: 'Leichte Schmierblutungen rund um den Eisprung oder kurz vor der Periode sind häufig und meist harmlos. Kommen sie öfter oder ungewöhnlich, lass das abklären.' },
-  starkeBlutung: { titel: 'Starke Blutung', text: 'Iss heute eisenreich (Linsen, Haferflocken, Fleisch) mit Vitamin C dazu. Wenn du mehrere Stunden lang jede Stunde wechseln musst oder die Blutung länger als 7 Tage dauert, lass das ärztlich abklären.', studien: ['pasricha2021'] },
+  starkeBlutung: { titel: 'Starke Blutung', text: 'Iss heute eisenreich (Linsen, Haferflocken, Fleisch) mit Vitamin C dazu. Wenn du mehrere Stunden lang jede Stunde wechseln musst oder die Blutung länger als 8 Tage dauert, lass das ärztlich abklären.', studien: ['pasricha2021'] },
   lhPositiv: { titel: 'Ovulationstest positiv', text: 'Dein Eisprung kommt wahrscheinlich in den nächsten ein bis zwei Tagen. Das sind deine fruchtbarsten Tage, wichtig fürs Verhüten genauso wie für einen Kinderwunsch.', studien: ['wilcox1995'] },
 };
 

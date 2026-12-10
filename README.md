@@ -102,7 +102,7 @@ Der Token liegt nur auf dem jeweiligen Handy. Unter Einstellungen, „Alles auf 
 ## Grenzen
 
 - **Keine Verhütung.** Der Eisprung verschiebt sich oft um mehrere Tage. Ein Kalender kann ihn nur schätzen.
-- **Kein Arzt-Ersatz.** Bei starken Schmerzen, sehr starken oder langen Blutungen, Zyklen unter 21 oder über 35 Tagen oder starker Niedergeschlagenheit vor der Periode: zur Frauenärztin.
+- **Kein Arzt-Ersatz.** Bei starken Schmerzen, sehr starken oder langen Blutungen, Zyklen unter 24 oder über 38 Tagen oder starker Niedergeschlagenheit vor der Periode: zur Frauenärztin.
 - Benachrichtigungen über neue Nachrichten kommen, solange die App offen ist oder im Hintergrund läuft. Echte Push-Nachrichten bräuchten einen eigenen Server.
 
 ## Weiterentwickeln

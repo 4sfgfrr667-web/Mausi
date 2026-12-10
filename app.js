@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -138,7 +138,8 @@ function eisprungMarker(sie, start, ende) {
   const t = tage.filter((d) => typeof e[d].temp === 'number').map((d) => ({ d, v: e[d].temp }));
   for (let i = 6; i + 2 < t.length; i++) {
     const vorher = Math.max(...t.slice(i - 6, i).map((x) => x.v));
-    if (t[i].v > vorher && t[i + 1].v > vorher && t[i + 2].v >= vorher + 0.2) return { tag: Math.max(1, tageZwischen(start, t[i].d)), art: 'temp' };
+    /* in Hundertstel vergleichen: 36,35 + 0,2 ergibt im Rechner sonst 36,550000001 und ein echter Anstieg um 0,2 fiele durch */
+    if (t[i].v > vorher && t[i + 1].v > vorher && Math.round((t[i + 2].v - vorher) * 100) >= 20) return { tag: Math.max(1, tageZwischen(start, t[i].d)), art: 'temp' };
   }
   return null;
 }
