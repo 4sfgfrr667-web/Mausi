@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.6.1';
+const VERSION = '1.7.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -108,7 +108,7 @@ function neueDatei(r, name) {
     d.perioden = [];
     d.eintraege = {};
     d.zyklus = { laenge: 28, periode: 5, geaendert: 0 };
-    d.freigabe = { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false, geaendert: 0 };
+    d.freigabe = { zyklus: true, stimmung: true, lust: true, symptome: true, gewohnheiten: false, notizen: false, geaendert: 0 };
     d.wunsch = null;
   }
   return d;
@@ -482,8 +482,8 @@ function hinweise(m, pers, fuerIhn) {
   if (a.length >= 4) {
     const jetztE = a[0].energie;
     const spaeter = avg(a.slice(2, 5).map((x) => x.energie));
-    if (spaeter - jetztE >= 0.5) out.push(fuerIhn ? `Die Energie von ${wer} steigt in den nächsten Tagen wahrscheinlich.` : 'Deine Energie steigt in den nächsten Tagen wahrscheinlich.');
-    else if (jetztE - spaeter >= 0.5) out.push(fuerIhn ? 'Die nächsten Tage werden wahrscheinlich etwas ruhiger.' : 'Die nächsten Tage werden wahrscheinlich etwas ruhiger. Plan dir Pausen ein.');
+    if (spaeter - jetztE >= 0.5) out.push(fuerIhn ? `In den nächsten Tagen kommt bei ${wer} meist die Energie zurück.` : 'In den nächsten Tagen kommt bei dir meist die Energie zurück.');
+    else if (jetztE - spaeter >= 0.5) out.push(fuerIhn ? 'Die nächsten Tage sind bei ihr meist ruhiger.' : 'Die nächsten Tage sind bei dir meist ruhiger. Plan dir Pausen ein.');
   }
   return out;
 }
@@ -707,7 +707,7 @@ function kopfAktualisieren() {
 
 /* ---------- Onboarding ---------- */
 function onboarding() {
-  const ob = UI.ob || (UI.ob = { schritt: 'start', freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false } });
+  const ob = UI.ob || (UI.ob = { schritt: 'start', freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, gewohnheiten: false, notizen: false } });
   const s = ob.schritt;
   if (s === 'start') {
     return `<section class="ob">
@@ -779,10 +779,11 @@ function onboarding() {
 function freigabeSchalter(f, prefix) {
   const punkte = [
     ['zyklus', 'Zyklus und Phase', 'Wo du im Zyklus bist und die Vorschau'],
-    ['stimmung', 'Stimmung und Energie', 'Deine Einträge, und er bekommt vorab Tipps, wann er dich besonders entlasten kann'],
+    ['stimmung', 'Stimmung, Gefühle und Energie', 'Was du unter „Kopf und Herz“ einträgst. Er bekommt außerdem vorab Tipps, wann er dich besonders entlasten kann'],
     ['lust', 'Lust', 'Prognose und deine Einträge'],
-    ['symptome', 'Beschwerden', 'Krämpfe, Kopfschmerzen und so weiter'],
-    ['notizen', 'Notizen', 'Deine freien Notizen im Tagebuch'],
+    ['symptome', 'Körper', 'Schmerzen, Bauch, Haut, Blutung und Schlaf'],
+    ['gewohnheiten', 'Gewohnheiten', 'Was du abhakst, zum Beispiel Bewegung oder Wasser'],
+    ['notizen', 'Tagebuch', 'Was du ins Tagebuch schreibst'],
   ];
   return `<div class="schalter-liste">${punkte
     .map(([k, t, u]) => `<label class="schalter"><span><strong>${esc(t)}</strong><small>${esc(u)}</small></span>
@@ -814,7 +815,6 @@ function verbindenFormular(ob = {}) {
 
 /* ---------- Heute: sie ---------- */
 function heuteSie() {
-  const sie = S.eigen;
   const m = modellCache();
   const h = heute();
   let html = postHinweis();
@@ -824,7 +824,7 @@ function heuteSie() {
       <label class="feld"><span>Datum</span><input id="erst-start" type="date" max="${h}"></label>
       <button class="knopf" data-action="erst-periode">Speichern</button>
     </section>`;
-    return html + checkinBlock(h) + fuerHeuteBlock() + wunschBlock();
+    return html + rueckblickHinweis() + checkinBlock(h) + gehoertBlock(h) + fuerHeuteBlock() + wunschBlock();
   }
   const z = zyklusAm(m, h);
   const pers = persCache();
@@ -846,7 +846,7 @@ function heuteSie() {
   ${phasenBlock(z, 'Deine Phasen in diesem Zyklus')}`;
 
   html += `<section class="block">
-    <h2>So fühlst du dich wahrscheinlich</h2>
+    <h2>Was diese Tage oft bringen</h2>
     ${skala('Energie', p.energie)}${skala('Lust', p.lust)}
     <p>${esc(ph.gefuehlSie)}</p>
     ${z.verspaetet ? '' : musterKurz(S.eigen, m, z.phase, false)}
@@ -861,7 +861,7 @@ function heuteSie() {
     ${hw.length ? `<ul class="hinweise">${hw.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
   </section>`;
 
-  html += checkinBlock(h) + fuerHeuteBlock() + wunschBlock();
+  html += rueckblickHinweis() + checkinBlock(h) + gehoertBlock(h) + fuerHeuteBlock() + wunschBlock();
   const g = ph.gerichte || [];
   if (g.length) {
     html += `<section class="block">
@@ -994,12 +994,11 @@ function musterPhase(ph, phase, f) {
     const v = ph.summe[feld] / ph.anzahl[feld];
     werte.push({ feld, v, text: `${label} ${feld === 'schmerz' ? schmerzWort(v) : wort(v)}` });
   }
-  const oft = !f || f.symptome
-    ? Object.entries(ph.sym)
+  const oft = Object.entries(ph.sym)
+        .filter(([x]) => !f || (istKopf(x) ? f.stimmung : f.symptome))
         .filter(([, v]) => regelmaessig(v.zyklen.size, ph.zyklen.size))
         .sort((a, b) => b[1].zyklen.size - a[1].zyklen.size)
-        .map(([x, v]) => ({ x, n: v.zyklen.size, von: ph.zyklen.size, wann: wannMeist(v.tage, phase) }))
-    : [];
+        .map(([x, v]) => ({ x, n: v.zyklen.size, von: ph.zyklen.size, wann: wannMeist(v.tage, phase) }));
   if (!werte.length && !oft.length) return null;
   return { werte, oft, n: ph.n, zyklen: ph.zyklen.size };
 }
@@ -1013,6 +1012,8 @@ function staerken(t) {
   if (e >= 3.6) out.push(e >= 4.2 ? 'viel Energie' : 'eher viel Energie');
   if (st >= 3.8) out.push(st >= 4.2 ? 'gute Stimmung' : 'eher gute Stimmung');
   if (l >= 3.8) out.push(l >= 4.2 ? 'viel Lust' : 'eher viel Lust');
+  const gut = t.oft.filter((o) => POSITIV_TAGS.has(o.x)).map((o) => o.x.toLowerCase());
+  if (gut.length) out.push('oft ' + gut.slice(0, 3).join(' und '));
   return out;
 }
 function phasenListe(zeilen, oftFilter = () => true) {
@@ -1053,7 +1054,7 @@ function musterBlock(sie, m, fuerIhn) {
   // Bei ihr: zuerst Stärken, dann was beim Planen hilft. Alle Werte nur auf Wunsch.
   const stark = zeilen.map(({ k, t }) => ({ k, s: staerken(t) })).filter((x) => x.s.length);
   const ruhig = zeilen.filter(({ t }) => wert(t, 'energie') <= 2.6).map(({ k }) => INHALT.phasen[k].name);
-  const vorsorge = zeilen.flatMap(({ t }) => t.oft.filter((o) => !STIMMUNGS_SYMPTOME.includes(o.x)))
+  const vorsorge = zeilen.flatMap(({ t }) => t.oft.filter((o) => !istKopf(o.x) && !POSITIV_TAGS.has(o.x)))
     .filter((o, i, a) => a.findIndex((x) => x.x === o.x) === i);
   return `<section class="block" id="muster"><h2>Dein Rhythmus</h2>
     <p class="leise">Aus deinen Einträgen der letzten Zyklen. Das zeigt, was bisher war, nicht wie es werden muss.</p>
@@ -1073,7 +1074,7 @@ function musterKurz(sie, m, phase, fuerIhn) {
   const t = musterPhase(musterNachPhase(sie, m).phasen[phase], phase, f);
   if (!t) return '';
   const teile = t.werte.filter((w) => fuerIhn || w.feld !== 'stimmung').map((w) => w.text);
-  const oft = t.oft.filter((o) => fuerIhn || !STIMMUNGS_SYMPTOME.includes(o.x)).map((o) => nomen(o.x));
+  const oft = t.oft.filter((o) => fuerIhn || !istKopf(o.x)).map((o) => nomen(o.x));
   if (oft.length) teile.push('oft ' + oft.join(', '));
   if (!teile.length) return '';
   return `<p class="muster-kurz"><strong>${fuerIhn ? 'Bei ihr' : 'Bei dir'} bisher in dieser Phase:</strong> ${esc(teile.join(', '))}. <button class="link" data-action="muster-zeigen">${fuerIhn ? 'Mehr' : 'Dein Rhythmus'}</button></p>`;
@@ -1106,7 +1107,7 @@ function erwarteteMuster(m, pers, tage = 2) {
 }
 /* Körperliche Beschwerden und Energie helfen ihr beim Planen. Stimmungsvorwarnungen bekommt sie nicht:
    Sie spürt ihre Stimmung selbst, und eine Ankündigung kann sie erst auslösen. */
-const STIMMUNGS_SYMPTOME = ['Gereizt', 'Traurig', 'Unruhig'];
+/* Gefühle (Kopf und Herz) bekommen keine Vorab-Warnung bei ihr */
 const NOMEN = { 'Müde': 'Müdigkeit', 'Schlecht geschlafen': 'Schlechter Schlaf' };
 const nomen = (x) => NOMEN[x] || x;
 const MUSTER_SIE = {
@@ -1123,7 +1124,7 @@ const MUSTER_ER = {
   'schmerz-hoch': ['vielleicht Schmerzen bei ihr', (v, name) => `Um diesen Zyklustag hatte ${name} bisher oft Schmerzen (in ${v.zyklen} von ${v.von} Zyklen). Wärmflasche und Tee bereitstellen, ihr Ruhe lassen.`],
 };
 /* Ist dasselbe schon als Beschwerde angekündigt, nicht doppelt */
-const MUSTER_SYMPTOM = { 'energie-tief': ['Müde', 'Schlecht geschlafen'], 'stimmung-tief': ['Traurig', 'Gereizt', 'Unruhig'], 'schmerz-hoch': ['Krämpfe', 'Kopfschmerzen', 'Rückenschmerzen'], 'energie-hoch': [] };
+const MUSTER_SYMPTOM = { 'energie-tief': ['Müde', 'Schlecht geschlafen', 'Antriebslos'], 'stimmung-tief': ['Traurig', 'Gereizt', 'Unruhig', 'Ängstlich', 'Gestresst', 'Überfordert', 'Dünnhäutig', 'Schwankend', 'Einsam', 'Wütend'], 'schmerz-hoch': ['Krämpfe', 'Kopfschmerzen', 'Migräne', 'Rückenschmerzen', 'Gliederschmerzen'], 'energie-hoch': [] };
 
 function tippsFuerSie(sie, m) {
   const out = [];
@@ -1136,10 +1137,10 @@ function tippsFuerSie(sie, m) {
     if (e.schmerz >= 2 && !sym.includes('Krämpfe')) out.push(mit(INHALT.hilfeSie['Krämpfe'], { titel: 'Gegen die Schmerzen', dringend: true }));
     if (e.energie && e.energie <= 2 && !sym.includes('Müde')) out.push(mit(INHALT.hilfeSie['Müde'], { dringend: true }));
     if (e.stimmung && e.stimmung <= 2 && !sym.includes('Traurig')) out.push(mit(INHALT.hilfeSie['Traurig'], { titel: 'Nicht dein bester Tag', dringend: true }));
-    if (e.blutung === 3) out.push(mit(INHALT.hilfeSie.starkeBlutung, { dringend: true }));
+    if (e.blutung >= 3) out.push(mit(INHALT.hilfeSie.starkeBlutung, { dringend: true }));
     if (e.lh === 1) out.push(mit(INHALT.hilfeSie.lhPositiv));
   }
-  const beschwerden = erwarteteBeschwerden(sie, m).filter((v) => !STIMMUNGS_SYMPTOME.includes(v.symptom));
+  const beschwerden = erwarteteBeschwerden(sie, m).filter((v) => !istKopf(v.symptom));
   for (const v of beschwerden) {
     const prep = (INHALT.vorbereitungSie[v.symptom] || 'Plane den Tag etwas ruhiger.').replace('{partner}', name);
     out.push({ titel: `${gross(relativ(v.in))} vorsorgen: ${nomen(v.symptom)}`, text: `Kam bisher in ${v.zyklen} von ${v.von} Zyklen um diesen Zyklustag. ${prep}`, vorwarnung: true });
@@ -1192,31 +1193,573 @@ function postHinweis() {
   </button>`;
 }
 
-const STIMMUNG = ['😣', '😕', '😐', '🙂', '😊'];
-function checkinBlock(datum, imSheet) {
+/* ---------- Eintragen ---------- */
+const STIMMUNG_WORTE = ['Sehr schlecht', 'Nicht so gut', 'Geht so', 'Gut', 'Sehr gut'];
+const ENERGIE_WORTE = ['Erschöpft', 'Schlapp', 'Okay', 'Fit', 'Voller Energie'];
+const LUST_WORTE = ['Keine', 'Wenig', 'Etwas', 'Viel', 'Sehr viel'];
+const SCHMERZ_WORTE = ['keine', 'leicht', 'mittel', 'stark'];
+const BLUTUNG_WORTE = ['Leicht', 'Mittel', 'Stark', 'Sehr stark'];
+const KOPF_TAGS = new Set(INHALT.tags.kopf.flatMap((g) => g.namen));
+const POSITIV_TAGS = new Set(INHALT.tags.positiv);
+const istKopf = (x) => KOPF_TAGS.has(x);
+const trennbar = (x) => INHALT.trenn[x] || x;
+const bildFuer = (x) => BILD.fuer(x) || BILD.gewohnheit('eigen');
+
+/* Ihre Gewohnheiten: Vorschläge plus eigene; welche sichtbar sind, entscheidet sie */
+function meineGewohnheiten(sie = S.eigen) {
+  const g = sie?.gewohnheitenListe || {};
+  const eigene = (Array.isArray(g.eigene) ? g.eigene : []).filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string' && x.name.trim())
+    .map((x) => ({ id: x.id, name: x.name.trim().slice(0, 30), icon: 'eigen', eigen: true }));
+  const alle = [...INHALT.gewohnheiten, ...eigene];
+  const aktivIds = Array.isArray(g.aktiv) ? g.aktiv.filter((id) => alle.some((x) => x.id === id)) : INHALT.gewohnheiten.filter((x) => x.standard).map((x) => x.id);
+  return { alle, aktivIds, aktiv: aktivIds.map((id) => alle.find((x) => x.id === id)) };
+}
+function gewohnheitenSetzen(aenderung) {
+  const g = meineGewohnheiten();
+  const neu = { aktiv: [...g.aktivIds], eigene: g.alle.filter((x) => x.eigen).map(({ id, name }) => ({ id, name })) };
+  aenderung(neu);
+  S.eigen.gewohnheitenListe = { ...neu, geaendert: jetzt() };
+  geaendert();
+}
+
+function hatInhalt(e) {
+  return !!e && !e.geloescht && (nurTexte(e.symptome).length || nurTexte(e.gewohnheiten).length || ['stimmung', 'energie', 'lust', 'schmerz', 'blutung', 'schlaf'].some((f) => typeof e[f] === 'number') || !!(e.notiz || '').trim());
+}
+
+/* Eine Kachel mit Bild. Ankreuzen = data-action, Wert im data-wert */
+function kachel({ an, action, datum, feld, wert, bild, label, radio, klein }) {
+  return `<button type="button" class="kachel ${an ? 'an' : ''} ${klein ? 'klein' : ''}" ${radio ? `role="radio" aria-checked="${!!an}"` : `aria-pressed="${!!an}"`} data-action="${action}" data-datum="${datum}"${feld ? ` data-feld="${feld}"` : ''} data-wert="${esc(String(wert))}"><span class="k-bild">${bild}</span><span class="k-text">${esc(trennbar(label))}</span></button>`;
+}
+function skalaKacheln(datum, e, feld, worte, bild, start = 1) {
+  return `<div class="kacheln k-skala" style="--n:${worte.length}" role="radiogroup" aria-label="${esc(gross(feld))}">${worte.map((w, i) => kachel({ an: e[feld] === i + start, action: 'checkin', datum, feld, wert: i + start, bild: bild(i + start), label: w, radio: true })).join('')}</div>`;
+}
+function tagKacheln(datum, e, namen) {
+  const an = nurTexte(e.symptome);
+  return `<div class="kacheln">${namen.map((x) => kachel({ an: an.includes(x), action: 'symptom', datum, wert: x, bild: bildFuer(x), label: trennbar(x) })).join('')}</div>`;
+}
+
+/* Kurzfassung eines Eintrags: kleine Bildchen mit Namen */
+function eintragChips(namen, cls = '') {
+  return namen.length ? `<ul class="mini-tags ${cls}">${namen.map((x) => `<li><span class="mt-bild">${bildFuer(x)}</span>${esc(x)}</li>`).join('')}</ul>` : '';
+}
+
+/* Auf „Heute“: schnell die Stimmung, darunter was schon eingetragen ist */
+const zahlIn = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
+const schlafText = (v) => (typeof v === 'number' && v > 0 && v <= 14 ? `${String(v).replace('.', ',')} Stunden` : null);
+/* Was an einem Tag eingetragen ist, kurz. f = Freigabe (bei ihm), null = alles */
+function eintragKurz(e, f = null, sie = S.eigen) {
+  if (!e || e.geloescht) return '';
+  const darf = (x) => !f || !!f[x];
+  const zeilen = [];
+  if (darf('stimmung') && zahlIn(e.stimmung, 1, 5)) zeilen.push(`Stimmung: ${STIMMUNG_WORTE[e.stimmung - 1].toLowerCase()}`);
+  if (darf('stimmung') && zahlIn(e.energie, 1, 5)) zeilen.push(`Energie: ${ENERGIE_WORTE[e.energie - 1].toLowerCase()}`);
+  if (darf('lust') && zahlIn(e.lust, 1, 5)) zeilen.push(`Lust: ${LUST_WORTE[e.lust - 1].toLowerCase()}`);
+  if (darf('symptome') && zahlIn(e.schmerz, 1, 3)) zeilen.push(`Schmerzen: ${SCHMERZ_WORTE[e.schmerz]}`);
+  if (darf('symptome') && zahlIn(e.blutung, 1, 4)) zeilen.push(`Blutung: ${BLUTUNG_WORTE[e.blutung - 1].toLowerCase()}`);
+  if (darf('symptome') && schlafText(e.schlaf)) zeilen.push(`Schlaf: ${schlafText(e.schlaf)}`);
+  const sym = nurTexte(e.symptome);
+  const kopf = sym.filter((x) => istKopf(x) && darf('stimmung'));
+  const koerper = sym.filter((x) => !istKopf(x) && darf('symptome'));
+  const gew = darf('gewohnheiten') ? meineGewohnheiten(sie).alle.filter((x) => nurTexte(e.gewohnheiten).includes(x.id)) : [];
+  const notiz = darf('notizen') && typeof e.notiz === 'string' && e.notiz.trim() ? e.notiz.trim() : '';
+  if (!zeilen.length && !kopf.length && !koerper.length && !gew.length && !notiz) return '';
+  return `<div class="ein-kurz">
+    ${zeilen.length ? `<p class="klein-text">${esc(zeilen.join(' · '))}</p>` : ''}
+    ${eintragChips(kopf, 'mt-kopf')}${eintragChips(koerper, 'mt-koerper')}
+    ${gew.length ? `<ul class="mini-tags mt-gew">${gew.map((x) => `<li><span class="mt-bild">${BILD.gewohnheit(x.icon)}</span>${esc(x.name)}</li>`).join('')}</ul>` : ''}
+    ${notiz ? `<p class="ein-notiz">„${esc(notiz.length > 280 ? notiz.slice(0, 280) + '…' : notiz)}“</p>` : ''}
+  </div>`;
+}
+function checkinBlock(datum) {
+  const e = S.eigen.eintraege?.[datum] || {};
+  const voll = hatInhalt(e);
+  return `<section class="block checkin" id="checkin" data-datum="${datum}">
+    <h2>${datum === heute() ? 'Wie geht’s dir heute?' : 'Eintrag für ' + esc(datumLang(datum))}</h2>
+    <div class="kacheln k-skala schnell" role="radiogroup" aria-label="Stimmung">${STIMMUNG_WORTE.map((w, i) => kachel({ an: e.stimmung === i + 1, action: 'checkin', datum, feld: 'stimmung', wert: i + 1, bild: BILD.stimmung(i + 1), label: w, radio: true, klein: true })).join('')}</div>
+    ${voll ? eintragKurz(e) : ''}
+    <button class="knopf ${voll ? 'zweit' : ''} breit" data-action="eintragen" data-datum="${datum}">${voll ? 'Mehr eintragen' : 'Gefühle, Körper und Gewohnheiten eintragen'}</button>
+  </section>`;
+}
+
+/* Das ganze Eintragen, als großes Blatt */
+function eintragenInhalt(datum) {
   const e = S.eigen.eintraege?.[datum] || {};
   const m = modellCache();
-  const istPeriode = periodeEcht(m, datum);
-  const wahl = (feld, werte, labels) => `<div class="wahl" role="radiogroup" aria-label="${esc(feld)}">${werte
-    .map((v, i) => `<button role="radio" aria-checked="${e[feld] === v}" class="wahl-knopf ${e[feld] === v ? 'an' : ''}" data-action="checkin" data-datum="${datum}" data-feld="${feld}" data-wert="${v}">${labels[i]}</button>`)
-    .join('')}</div>`;
-  return `<section class="block checkin" id="checkin">
-    <h2>${imSheet ? 'Eintrag' : datum === heute() ? 'Wie geht’s dir heute?' : 'Eintrag für ' + esc(datumLang(datum))}</h2>
-    <div class="ci-zeile"><span class="ci-label">Stimmung</span>${wahl('stimmung', [1, 2, 3, 4, 5], STIMMUNG.map((s, i) => `<span aria-label="${i + 1} von 5">${s}</span>`))}</div>
-    <div class="ci-zeile"><span class="ci-label">Energie</span>${wahl('energie', [1, 2, 3, 4, 5], ['1', '2', '3', '4', '5'])}</div>
-    <div class="ci-zeile"><span class="ci-label">Lust</span>${wahl('lust', [1, 2, 3, 4, 5], ['1', '2', '3', '4', '5'])}</div>
-    <div class="ci-zeile"><span class="ci-label">Schmerzen</span>${wahl('schmerz', [0, 1, 2, 3], ['keine', 'leicht', 'mittel', 'stark'])}</div>
-    ${istPeriode ? `<div class="ci-zeile"><span class="ci-label">Blutung</span>${wahl('blutung', [1, 2, 3], ['leicht', 'mittel', 'stark'])}</div>` : ''}
-    <div class="chips">${INHALT.symptome
-      .map((s) => `<button class="chip ${nurTexte(e.symptome).includes(s) ? 'an' : ''}" aria-pressed="${nurTexte(e.symptome).includes(s)}" data-action="symptom" data-datum="${datum}" data-wert="${esc(s)}">${esc(s)}</button>`)
-      .join('')}</div>
-    <details class="eisprung-zeichen" ${UI.zeichenOffen || typeof e.lh === 'number' || typeof e.temp === 'number' ? 'open' : ''}>
-      <summary>Eisprung bestimmen (optional)</summary>
-      <p class="klein-text">Mit Ovulationstests oder der Temperatur direkt nach dem Aufwachen erkennt die App deinen echten Eisprung und sagt die nächste Periode genauer voraus.</p>
-      <div class="ci-zeile"><span class="ci-label">Ovulationstest (LH)</span>${wahl('lh', [0, 1], ['negativ', 'positiv'])}</div>
-      <label class="feld"><span>Temperatur nach dem Aufwachen (°C)</span><input type="text" inputmode="decimal" autocomplete="off" data-feld="temp" data-datum="${datum}" placeholder="z. B. 36,45" value="${typeof e.temp === 'number' ? String(e.temp).replace('.', ',') : ''}"></label>
-    </details>
-    <label class="feld"><span>Notiz${S.eigen.freigabe?.notizen ? '' : ' (nur für dich)'}</span><textarea rows="2" data-feld="notiz" data-datum="${datum}">${esc(e.notiz || '')}</textarea></label>
+  const z = m ? zyklusAm(m, datum) : null;
+  const h = heute();
+  const montag = plus(datum, -((parse(datum).getDay() + 6) % 7));
+  const woche = Array.from({ length: 7 }, (_, i) => plus(montag, i));
+  const wt = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const nahePeriode = (m && periodeEcht(m, datum)) || (z && ['periode', 'vorher', 'spaet'].includes(z.phase)) || typeof e.blutung === 'number';
+  const g = meineGewohnheiten();
+  const gewAn = nurTexte(e.gewohnheiten);
+  const ein = UI.ein || {};
+  const anpassen = ein.anpassen ? `<div class="gew-anpassen">
+      <p class="klein-text">Tipp an, was du verfolgen willst.</p>
+      <div class="chips">${g.alle.map((x) => `<button type="button" class="chip ${g.aktivIds.includes(x.id) ? 'an' : ''}" aria-pressed="${g.aktivIds.includes(x.id)}" data-action="gew-aktiv" data-wert="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>
+      ${g.alle.some((x) => x.eigen) ? `<p class="klein-text">Eigene löschen: ${g.alle.filter((x) => x.eigen).map((x) => `<button type="button" class="link" data-action="gew-weg" data-wert="${esc(x.id)}" aria-label="${esc(x.name)} löschen">${esc(x.name)} ✕</button>`).join(' ')}</p>` : ''}
+      <div class="zeile-mit-knopf"><label class="feld"><span>Eigene Gewohnheit</span><input type="text" id="gew-neu" maxlength="30" placeholder="z. B. Lesen, Dehnen, Vitamin D"></label><button type="button" class="knopf zweit" data-action="gew-neu">Hinzufügen</button></div>
+    </div>` : '';
+  const sch = typeof e.schlaf === 'number' ? e.schlaf : null;
+  return `<div class="ein">
+    <div class="ein-kopf">
+      <div class="ein-titel"><h2>${datum === h ? 'Wie geht’s dir heute?' : esc(datumLang(datum))}</h2><button type="button" class="knopf klein" data-action="ein-fertig">Fertig</button></div>
+      <div class="woche" role="group" aria-label="Tag wählen">${woche.map((d, i) => `<button type="button" aria-pressed="${d === datum}" aria-label="${esc(datumLang(d))}" class="w-tag ${d === datum ? 'an' : ''} ${d === h ? 'heute' : ''} ${hatInhalt(S.eigen.eintraege?.[d]) ? 'voll' : ''}" data-action="ein-tag" data-datum="${d}" ${d > h ? 'disabled' : ''}><small>${wt[i]}</small>${parse(d).getDate()}</button>`).join('')}</div>
+      ${z ? `<p class="ein-phase"><span class="perle-mini" style="background:${farbe(z.phase)}"></span>Tag ${z.tag}, ${esc(INHALT.phasen[z.phase].name)}</p>` : ''}
+    </div>
+
+    <section class="ein-teil"><h3>Stimmung</h3>${skalaKacheln(datum, e, 'stimmung', STIMMUNG_WORTE, (n) => BILD.stimmung(n))}</section>
+    <section class="ein-teil"><h3>Energie</h3>${skalaKacheln(datum, e, 'energie', ENERGIE_WORTE, (n) => BILD.energie(n))}</section>
+
+    <section class="ein-bereich b-kopf" style="--akzent:var(--c-luteal)">
+      <h3 class="bereich">Kopf und Herz</h3>
+      ${INHALT.tags.kopf.map((gr) => `<h4>${esc(gr.gruppe)}</h4>${tagKacheln(datum, e, gr.namen)}`).join('')}
+      <h4>Lust</h4>
+      <div class="chips" role="radiogroup" aria-label="Lust">${LUST_WORTE.map((w, i) => `<button type="button" role="radio" aria-checked="${e.lust === i + 1}" class="chip ${e.lust === i + 1 ? 'an' : ''}" data-action="checkin" data-datum="${datum}" data-feld="lust" data-wert="${i + 1}">${w}</button>`).join('')}</div>
+    </section>
+
+    <section class="ein-bereich b-koerper" style="--akzent:var(--c-periode)">
+      <h3 class="bereich">Körper</h3>
+      ${nahePeriode ? `<h4>Blutung</h4>${skalaKacheln(datum, e, 'blutung', BLUTUNG_WORTE, (n) => BILD.blutung(n))}` : ''}
+      ${INHALT.tags.koerper.map((gr) => `<h4>${esc(gr.gruppe)}</h4>${tagKacheln(datum, e, gr.namen)}${gr.gruppe === 'Schmerzen' ? `<div class="chips stark" role="radiogroup" aria-label="Wie stark"><span class="chip-label">Wie stark?</span>${SCHMERZ_WORTE.map((w, i) => `<button type="button" role="radio" aria-checked="${e.schmerz === i}" class="chip ${e.schmerz === i ? 'an' : ''}" data-action="checkin" data-datum="${datum}" data-feld="schmerz" data-wert="${i}">${w}</button>`).join('')}</div>` : ''}`).join('')}
+      <h4>Schlaf</h4>
+      <div class="schlaf">
+        <button type="button" class="rund" data-action="schlaf" data-datum="${datum}" data-wert="-0.5" aria-label="Weniger Schlaf">−</button>
+        <span class="schlaf-wert" aria-live="polite">${sch === null ? '– h' : String(sch).replace('.', ',') + ' h'}</span>
+        <button type="button" class="rund" data-action="schlaf" data-datum="${datum}" data-wert="0.5" aria-label="Mehr Schlaf">+</button>
+        <span class="klein-text">letzte Nacht</span>
+      </div>
+      ${tagKacheln(datum, e, INHALT.tags.schlaf)}
+      <details class="eisprung-zeichen" ${UI.zeichenOffen || typeof e.lh === 'number' || typeof e.temp === 'number' ? 'open' : ''}>
+        <summary>Eisprung bestimmen (optional)</summary>
+        <p class="klein-text">Mit Ovulationstests oder der Temperatur direkt nach dem Aufwachen erkennt die App deinen echten Eisprung und sagt die nächste Periode genauer voraus.</p>
+        <div class="chips" role="radiogroup" aria-label="Ovulationstest"><span class="chip-label">Ovulationstest</span>${['negativ', 'positiv'].map((w, i) => `<button type="button" role="radio" aria-checked="${e.lh === i}" class="chip ${e.lh === i ? 'an' : ''}" data-action="checkin" data-datum="${datum}" data-feld="lh" data-wert="${i}">${w}</button>`).join('')}</div>
+        <label class="feld"><span>Temperatur nach dem Aufwachen (°C)</span><input type="text" inputmode="decimal" autocomplete="off" data-feld="temp" data-datum="${datum}" placeholder="z. B. 36,45" value="${typeof e.temp === 'number' ? String(e.temp).replace('.', ',') : ''}"></label>
+      </details>
+    </section>
+
+    <section class="ein-bereich b-gew" style="--akzent:var(--c-follikel)">
+      <div class="bereich-zeile"><h3 class="bereich">Gewohnheiten</h3><button type="button" class="link" data-action="ein-anpassen">${ein.anpassen ? 'Fertig mit Anpassen' : 'Anpassen'}</button></div>
+      ${anpassen}
+      ${g.aktiv.length ? `<div class="kacheln">${g.aktiv.map((x) => kachel({ an: gewAn.includes(x.id), action: 'gew', datum, wert: x.id, bild: BILD.gewohnheit(x.icon), label: x.name })).join('')}</div>` : '<p class="klein-text">Noch keine Gewohnheiten ausgewählt. Tipp auf „Anpassen“.</p>'}
+    </section>
+
+    <section class="ein-teil">
+      <h3>Tagebuch</h3>
+      <label class="feld"><span>Was war heute?${S.eigen.freigabe?.notizen ? ` (sieht auch ${esc(partnerName())})` : ' (nur für dich)'}</span><textarea rows="4" data-feld="notiz" data-datum="${datum}" maxlength="2000">${esc(e.notiz || '')}</textarea></label>
+    </section>
+    <button type="button" class="knopf breit ein-fertig" data-action="ein-fertig">Fertig</button>
+  </div>`;
+}
+
+/* ---------- Gehört: eine Antwort auf das, was sie eingetragen hat ----------
+   Erst spiegeln, dann einordnen (am liebsten mit ihren eigenen Erfahrungen), dann eine kleine Idee.
+   Keine Ursachen behaupten, nichts kleinreden. */
+const GUTE_GEFUEHLE = new Set([...(INHALT.tags.kopf.find((g) => g.gruppe === 'Gute Gefühle')?.namen || []), 'Konzentriert', 'Kreativ', 'Produktiv']);
+const ECHO = { Grübeln: 'am Grübeln', Streit: 'Streit gehabt' };
+/* Weder schwer noch gut, einfach ein Bedürfnis */
+const BEDUERFNIS = { 'Lieber für mich': 'Heute brauchst du Zeit für dich. Nimm sie dir, ohne schlechtes Gewissen.', Kuschelbedürftig: 'Heute ist Kuschelzeit. Sag es ruhig.', Gesellig: 'Lust auf Menschen heute. Schön.' };
+const ADJEKTIV = new Set([...KOPF_TAGS].filter((x) => !['Grübeln', 'Streit', 'Lieber für mich'].includes(x)).concat(['Müde']));
+const ueblich = {
+  vorher: ['Krämpfe', 'Rückenschmerzen', 'Kopfschmerzen', 'Migräne', 'Brustspannen', 'Blähbauch', 'Wassereinlagerung', 'Pickel', 'Heißhunger', 'Müde', 'Schlecht geschlafen', 'Gereizt', 'Dünnhäutig', 'Schwankend', 'Traurig', 'Antriebslos', 'Unruhig', 'Kuschelbedürftig', 'Lieber für mich'],
+  periode: ['Krämpfe', 'Rückenschmerzen', 'Kopfschmerzen', 'Migräne', 'Müde', 'Übelkeit', 'Durchfall', 'Blähbauch', 'Antriebslos', 'Gliederschmerzen', 'Schlecht geschlafen', 'Kuschelbedürftig', 'Lieber für mich'],
+  eisprung: ['Eisprungschmerz', 'Brustspannen'],
+  luteal: ['Brustspannen', 'Blähbauch', 'Heißhunger', 'Pickel', 'Müde', 'Wassereinlagerung'],
+};
+const UEBLICH_TEXT = {
+  vorher: 'In den Tagen vor der Periode kennen das viele Frauen. Du bist damit nicht allein.',
+  periode: 'Während der Periode geht es vielen genauso.',
+  eisprung: 'Rund um den Eisprung ist das häufig.',
+  luteal: 'In der zweiten Zyklushälfte geht es vielen so.',
+};
+const aufzaehlen = (l) => (l.length <= 1 ? l.join('') : l.slice(0, -1).join(', ') + ' und ' + l[l.length - 1]);
+const tagesZahl = (d) => { let h = 0; for (const c of d) h = (h * 31 + c.charCodeAt(0)) % 9973; return h; };
+
+/* Hatte sie das schon in früheren Zyklen um diesen Zyklustag (±2 Tage)? Und war es danach wieder weg? */
+function eigeneErfahrung(sie, m, datum, x) {
+  const z = zyklusAm(m, datum);
+  if (!z || z.art !== 'echt' || z.verspaetet) return null;
+  const k = schluessel(z);
+  const n = parseInt(k.slice(1), 10);
+  const nah = new Set([-2, -1, 0, 1, 2].map((i) => k[0] + (n + i)));
+  const treffer = new Map();
+  for (const [d, e] of Object.entries(sie.eintraege || {})) {
+    if (!e || e.geloescht || d >= datum || !nurTexte(e.symptome).includes(x)) continue;
+    const zz = zyklusAm(m, d);
+    if (!zz || zz.art !== 'echt' || zz.start === z.start) continue;
+    if (zz.komplett === false && k[0] === 'h') continue;
+    if (!nah.has(schluessel(zz))) continue;
+    if (!treffer.has(zz.start) || d > treffer.get(zz.start)) treffer.set(zz.start, d);
+  }
+  if (!treffer.size) return null;
+  const idx = m.starts.indexOf(z.start);
+  const letzter = idx > 0 && treffer.has(m.starts[idx - 1]);
+  // Wurde es danach leichter? In den 3 bis 7 Tagen danach eingetragen, und das Gefühl war nicht mehr da
+  let leichter = 0, gesehen = 0;
+  for (const d of treffer.values()) {
+    const spaeter = [3, 4, 5, 6, 7].map((i) => sie.eintraege?.[plus(d, i)]).filter((e) => hatInhalt(e));
+    if (!spaeter.length) continue;
+    gesehen++;
+    if (!spaeter.some((e) => nurTexte(e.symptome).includes(x))) leichter++;
+  }
+  return { zyklen: treffer.size, letzter, leichter: gesehen > 0 && leichter === gesehen };
+}
+function erfahrungsSatz(x, r) {
+  const wer = ADJEKTIV.has(x) ? `${x} warst du` : `${x} hattest du`;
+  const wann = r.letzter && r.zyklen === 1 ? 'auch im letzten Zyklus um diese Zeit' : r.letzter ? `um diese Zeit schon öfter, auch im letzten Zyklus` : 'schon in einem früheren Zyklus um diese Zeit';
+  return `${wer} ${wann}.${r.leichter ? ' Ein paar Tage später war es wieder weg.' : ''}`;
+}
+
+function antwortFuerSie(e, datum) {
+  const sie = S.eigen;
+  const m = modellCache();
+  const z = m ? zyklusAm(m, datum) : null;
+  const sym = nurTexte(e.symptome);
+  const gut = sym.filter((x) => POSITIV_TAGS.has(x) && !BEDUERFNIS[x]);
+  const schwer = sym.filter((x) => !POSITIV_TAGS.has(x) && !BEDUERFNIS[x] && x !== 'Schmierblutung' && x !== 'Gut geschlafen');
+  const beduerfnis = sym.filter((x) => BEDUERFNIS[x]);
+  const schwerKopf = schwer.filter(istKopf), schwerKoerper = schwer.filter((x) => !istKopf(x));
+  const tief = (e.stimmung && e.stimmung <= 2) || schwerKopf.length > 0 || e.energie === 1 || e.schmerz >= 2 || schwerKoerper.length >= 2;
+  const froh = gut.filter((x) => GUTE_GEFUEHLE.has(x));
+  const hoch = (e.stimmung && e.stimmung >= 4) || froh.length > 0;
+  const nr = tagesZahl(datum);
+  const waehle = (l) => l[nr % l.length];
+  const saetze = [];
+  let titel;
+  const echoKopf = (l) => l.map((x) => ECHO[x] || x.toLowerCase());
+  const nomen = (l) => l.map((x) => (x === 'Müde' ? 'Müdigkeit' : x));
+
+  if (tief && hoch && !(e.stimmung && e.stimmung <= 2)) {
+    titel = 'Danke dir';
+    const schwerT = [...echoKopf(schwerKopf.slice(0, 2)), ...nomen(schwerKoerper.slice(0, 1))];
+    const gutT = echoKopf(froh.slice(0, 2));
+    saetze.push(schwerT.length && gutT.length ? `${gross(aufzaehlen(schwerT))}, aber auch ${aufzaehlen(gutT)}. Beides darf an einem Tag Platz haben.` : 'Ein bisschen von allem heute. Das ist völlig in Ordnung.');
+  } else if (tief) {
+    titel = waehle(['Danke, dass du es aufschreibst', 'Gut, dass du es festhältst', 'Schön, dass du dir die Zeit nimmst']);
+    if (schwerKopf.length) {
+      const k = echoKopf(schwerKopf.slice(0, 3));
+      const dazu = schwerKoerper.length ? `, dazu ${aufzaehlen(nomen(schwerKoerper.slice(0, 2)))}` : '';
+      saetze.push(`${gross(aufzaehlen(k))}${dazu}. ${schwerKopf.length + schwerKoerper.length > 1 ? 'Das ist viel auf einmal.' : 'Das kostet Kraft.'}`);
+    } else if (schwerKoerper.length) {
+      saetze.push(`${gross(aufzaehlen(nomen(schwerKoerper.slice(0, 3))))}. Das zehrt.`);
+    } else if (e.stimmung && e.stimmung <= 2) saetze.push('Kein guter Tag heute.');
+    else if (e.energie === 1) saetze.push('Heute ist der Akku leer.');
+    else saetze.push('Schmerzen machen alles schwerer.');
+    // Einordnen: zuerst ihre eigene Erfahrung, dann was viele kennen, sonst etwas, das immer stimmt
+    let eingeordnet = false;
+    if (m) {
+      for (const x of [...schwerKopf, ...schwerKoerper].filter((y) => !ECHO[y])) {
+        const r = eigeneErfahrung(sie, m, datum, x);
+        if (r) { saetze.push(erfahrungsSatz(x, r)); eingeordnet = true; break; }
+      }
+    }
+    if (!eingeordnet && z && !z.verspaetet && ueblich[z.phase] && [...schwerKopf, ...schwerKoerper].some((x) => ueblich[z.phase].includes(x))) {
+      saetze.push(UEBLICH_TEXT[z.phase]);
+      eingeordnet = true;
+    }
+    if (!eingeordnet) saetze.push(schwerKopf.length || (e.stimmung && e.stimmung <= 2)
+      ? waehle(['Gefühle brauchen keinen Grund. Sie dürfen einfach da sein.', 'Ein schwerer Tag sagt nichts darüber, wie gut du das alles machst.', 'Du musst heute nichts leisten.'])
+      : 'Dein Körper arbeitet heute viel. Gönn ihm Ruhe.');
+  } else if (hoch) {
+    titel = waehle(['Schön, das zu lesen', 'Wie schön', 'Das klingt gut']);
+    const k = echoKopf(gut.filter(istKopf).slice(0, 3));
+    saetze.push(k.length ? `${gross(aufzaehlen(k))}. Genieß das.` : 'Ein guter Tag. Genieß ihn.');
+    let eingeordnet = false;
+    if (m) for (const x of gut.filter(istKopf)) {
+      const r = eigeneErfahrung(sie, m, datum, x);
+      if (r) { saetze.push(`So ging es dir ${r.letzter ? 'auch im letzten Zyklus' : 'schon früher'} um diese Zeit. Das ist deine Phase.`); eingeordnet = true; break; }
+    }
+    if (!eingeordnet && !(e.notiz || '').trim()) saetze.push('Was hat dir heute gut getan? Ein Satz im Tagebuch reicht, dann findest du es wieder.');
+  } else {
+    titel = 'Notiert';
+    for (const x of beduerfnis.slice(0, 2)) saetze.push(BEDUERFNIS[x]);
+    if (schwerKoerper.length) {
+      saetze.push(`Heute dabei: ${aufzaehlen(nomen(schwerKoerper.slice(0, 3)))}. Pass gut auf dich auf.`);
+      if (z && !z.verspaetet && ueblich[z.phase] && schwerKoerper.some((x) => ueblich[z.phase].includes(x))) saetze.push(UEBLICH_TEXT[z.phase]);
+    }
+    if (!saetze.length) saetze.push('Danke dir.');
+  }
+  if (titel !== 'Notiert') for (const x of beduerfnis.slice(0, 1)) saetze.push(BEDUERFNIS[x]);
+  // Gewohnheiten würdigen
+  const gew = meineGewohnheiten().alle.filter((x) => nurTexte(e.gewohnheiten).includes(x.id)).map((x) => x.name);
+  if (gew.length) saetze.push(tief ? `Und du hast trotzdem ${aufzaehlen(gew.slice(0, 3).map((x) => '„' + x + '“'))} geschafft. Stark.` : `Abgehakt: ${aufzaehlen(gew.slice(0, 3).map((x) => '„' + x + '“'))}.`);
+  // Kleine Idee für schwere Tage
+  if (tief && datum === heute() && S.partner) {
+    const w = S.eigen.wunsch && S.eigen.wunsch.datum === datum && (nurTexte(S.eigen.wunsch.liste).length || S.eigen.wunsch.text);
+    saetze.push(w ? `${partnerName()} sieht deinen Wunsch für heute.` : `Wenn du magst, sag ${partnerName()} unten mit „Heute wünsche ich mir“, was dir guttun würde.`);
+  }
+  // Schon lange schwer? Dann behutsam auf Hilfe hinweisen
+  let schwereTage = 0;
+  for (let i = 0; i < 14; i++) {
+    const x = sie.eintraege?.[plus(datum, -i)];
+    if (x && !x.geloescht && ((x.stimmung && x.stimmung <= 2) || nurTexte(x.symptome).some((y) => ['Traurig', 'Antriebslos', 'Einsam', 'Überfordert', 'Ängstlich'].includes(y)))) schwereTage++;
+  }
+  if (schwereTage >= 10) saetze.push('Dir geht es schon länger nicht gut. Sprich mit jemandem darüber, zum Beispiel mit deiner Hausärztin. Das musst du nicht allein tragen.');
+  return { titel, saetze };
+}
+function gehoertBlock(datum) {
+  const e = S.eigen.eintraege?.[datum];
+  if (datum !== heute() || !hatInhalt(e)) return '';
+  const t = antwortFuerSie(e, datum);
+  return `<section class="block gehoert" id="gehoert" aria-live="polite">
+    <div class="g-baer">${BILD.baer({ augen: 'zu', mund: 'laecheln', extra: ['herzchen'], wange: 1 }, 'gehoert')}</div>
+    <div><h2>${esc(t.titel)}</h2>${t.saetze.map((x) => `<p>${esc(x)}</p>`).join('')}</div>
+  </section>`;
+}
+
+/* ---------- Gewohnheiten über den Zyklus ---------- */
+const phaseBucket = (z) => (!z ? null : z.phase === 'spaet' ? 'vorher' : z.phase);
+function gewohnheitenBlock(sie, m) {
+  const g = meineGewohnheiten(sie);
+  if (!g.aktiv.length) return '';
+  const h = heute();
+  const zh = m ? zyklusAm(m, h) : null;
+  const start = zh && zh.art === 'echt' && zh.tag <= 45 ? zh.start : plus(h, -27);
+  const tage = [];
+  for (let d = start; d <= h; d = plus(d, 1)) tage.push(d);
+  // Wie oft in welcher Phase (letzte 90 Tage, nur Tage mit Eintrag zählen)
+  const proPhase = {};
+  let irgendwas = false;
+  for (let i = 0; i < 90; i++) {
+    const d = plus(h, -i), e = sie.eintraege?.[d];
+    if (!hatInhalt(e)) continue;
+    const ph = m ? phaseBucket(zyklusAm(m, d)) : null;
+    if (!ph) continue;
+    const gew = nurTexte(e.gewohnheiten);
+    if (gew.length) irgendwas = true;
+    const p = (proPhase[ph] = proPhase[ph] || { tage: 0, je: {} });
+    p.tage++;
+    for (const id of gew) p.je[id] = (p.je[id] || 0) + 1;
+  }
+  const zeilen = g.aktiv.map((x) => {
+    const zellen = tage.map((d) => {
+      const e = sie.eintraege?.[d];
+      const an = !!e && !e.geloescht && nurTexte(e.gewohnheiten).includes(x.id);
+      const z = m ? zyklusAm(m, d) : null;
+      return `<i class="gp ${an ? 'gp-an' : hatInhalt(e) ? 'gp-offen' : ''}" style="--pf:${z ? farbe(z.phase) : 'var(--ink-2)'}" title="${esc(datumKurz(d))}"></i>`;
+    }).join('');
+    const n = tage.filter((d) => nurTexte(sie.eintraege?.[d]?.gewohnheiten).includes(x.id) && !sie.eintraege[d].geloescht).length;
+    // In welcher Phase fiel es am leichtesten?
+    const raten = PHASEN_REIHE.filter((ph) => proPhase[ph]?.tage >= 3).map((ph) => ({ ph, r: (proPhase[ph].je[x.id] || 0) / proPhase[ph].tage }));
+    const best = raten.length >= 2 ? raten.reduce((a, b) => (b.r > a.r ? b : a)) : null;
+    const schwach = raten.length >= 2 ? raten.reduce((a, b) => (b.r < a.r ? b : a)) : null;
+    const leicht = best && best.r >= 0.3 && best.r - schwach.r >= 0.25 ? `Am leichtesten fällt es dir ${PHASE_IN[best.ph]}.` : '';
+    return `<li class="gz">
+      <div class="gz-kopf"><span class="mt-bild">${BILD.gewohnheit(x.icon)}</span><b>${esc(x.name)}</b><span class="leise">${n} ${n === 1 ? 'Tag' : 'Tage'}</span></div>
+      <div class="gz-punkte" aria-label="${esc(x.name)}: an ${n} von ${tage.length} Tagen in diesem Zyklus">${zellen}</div>
+      ${leicht ? `<p class="klein-text">${esc(leicht)}</p>` : ''}
+    </li>`;
+  }).join('');
+  return `<section class="block gewohnheiten-block">
+    <h2>Deine Gewohnheiten</h2>
+    <p class="klein-text">${zh && zh.art === 'echt' && start === zh.start ? 'Dieser Zyklus, ein Punkt pro Tag. Farbig heißt geschafft.' : 'Die letzten vier Wochen, ein Punkt pro Tag. Farbig heißt geschafft.'}</p>
+    <ul class="gz-liste">${zeilen}</ul>
+    ${irgendwas ? '' : '<p class="klein-text">Hak beim Eintragen ab, was du geschafft hast. Mit der Zeit siehst du hier, in welcher Phase dir was leichter fällt.</p>'}
+    <button class="knopf zweit" data-action="eintragen" data-datum="${heute()}">Heute abhaken</button>
+  </section>`;
+}
+
+/* ---------- Rückblick alle drei Monate ---------- */
+const PHASE_IN = { periode: 'während der Periode', follikel: 'in der Follikelphase', eisprung: 'rund um den Eisprung', luteal: 'in der Lutealphase', vorher: 'in den Tagen vor der Periode' };
+const QUARTALE = ['Januar bis März', 'April bis Juni', 'Juli bis September', 'Oktober bis Dezember'];
+function quartalVon(datum) {
+  const [y, mo] = datum.split('-').map(Number);
+  return { y, q: Math.floor((mo - 1) / 3) };
+}
+function quartalGrenzen({ y, q }) {
+  const von = `${y}-${pad(q * 3 + 1)}-01`;
+  const bis = plus(q === 3 ? `${y + 1}-01-01` : `${y}-${pad(q * 3 + 4)}-01`, -1);
+  return { von, bis, key: `${y}-Q${q + 1}`, name: `${QUARTALE[q]} ${y}` };
+}
+const quartalPlus = ({ y, q }, n) => { const k = y * 4 + q + n; return { y: Math.floor(k / 4), q: ((k % 4) + 4) % 4 }; };
+const schnitt = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+
+function rueckblickDaten(sie, m, qq) {
+  const { von, bis } = quartalGrenzen(qq);
+  const ende = bis < heute() ? bis : heute();
+  const r = { tage: 0, phasen: {}, tags: {}, gew: {}, stimmung: [], energie: [], schlaf: [], mitGew: {}, schlafStimmung: { viel: [], wenig: [] } };
+  for (const ph of PHASEN_REIHE) r.phasen[ph] = { tage: 0, stimmung: [], energie: [], tags: {} };
+  const g = meineGewohnheiten(sie);
+  for (let d = von; d <= ende; d = plus(d, 1)) {
+    const e = sie.eintraege?.[d];
+    if (!hatInhalt(e)) continue;
+    r.tage++;
+    const ph = m ? phaseBucket(zyklusAm(m, d)) : null;
+    const P = ph ? r.phasen[ph] : null;
+    if (P) P.tage++;
+    const st = zahlIn(e.stimmung, 1, 5), en = zahlIn(e.energie, 1, 5);
+    if (st) { r.stimmung.push(st); if (P) P.stimmung.push(st); }
+    if (en) { r.energie.push(en); if (P) P.energie.push(en); }
+    for (const t of nurTexte(e.symptome)) {
+      r.tags[t] = (r.tags[t] || 0) + 1;
+      if (P) P.tags[t] = (P.tags[t] || 0) + 1;
+    }
+    const gew = nurTexte(e.gewohnheiten);
+    for (const id of gew) r.gew[id] = (r.gew[id] || 0) + 1;
+    if (st) for (const x of g.alle) ((r.mitGew[x.id] = r.mitGew[x.id] || { mit: [], ohne: [] })[gew.includes(x.id) ? 'mit' : 'ohne']).push(st);
+    const sch = typeof e.schlaf === 'number' && e.schlaf > 0 && e.schlaf <= 14 ? e.schlaf : null;
+    if (sch) {
+      r.schlaf.push(sch);
+      if (st) r.schlafStimmung[sch >= 7 ? 'viel' : 'wenig'].push(st);
+    }
+  }
+  return r;
+}
+const stimmungWort = (v) => STIMMUNG_WORTE[Math.round(v) - 1].toLowerCase();
+const malText = (n) => (n === 1 ? 'einmal' : `${n} Mal`);
+
+function rueckblickKurve(r, vor) {
+  const W = 320, H = 150, l = 52, rr = 12, o = 14, u = 30;
+  const x = (i) => l + (i * (W - l - rr)) / (PHASEN_REIHE.length - 1);
+  const y = (v) => o + ((5 - v) * (H - o - u)) / 4;
+  const reihe = (daten, feld) => PHASEN_REIHE.map((ph, i) => { const w = daten.phasen[ph][feld]; return w.length >= 2 ? [x(i), y(schnitt(w))] : null; });
+  const linie = (pts, cls) => {
+    let pfad = '', offen = false;
+    for (const p of pts) { if (!p) { offen = false; continue; } pfad += `${offen ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)} `; offen = true; }
+    return `<path d="${pfad}" class="${cls}"/>` + pts.filter(Boolean).map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6" class="${cls}-p"/>`).join('');
+  };
+  const st = reihe(r, 'stimmung'), en = reihe(r, 'energie');
+  const alt = vor && vor.tage >= 8 ? reihe(vor, 'stimmung') : null;
+  if (st.filter(Boolean).length < 2 && en.filter(Boolean).length < 2) return '';
+  return `<svg viewBox="0 0 ${W} ${H}" class="rb-kurve" role="img" aria-label="Stimmung und Energie je Phase">
+    ${[1, 3, 5].map((v) => `<line x1="${l}" x2="${W - rr}" y1="${y(v)}" y2="${y(v)}" class="rb-gitter"/>`).join('')}
+    <text x="${l - 8}" y="${y(5) + 4}" class="rb-achse" text-anchor="end">gut</text>
+    <text x="${l - 8}" y="${y(1) + 4}" class="rb-achse" text-anchor="end">schwer</text>
+    ${PHASEN_REIHE.map((ph, i) => `<circle cx="${x(i)}" cy="${H - 16}" r="4.5" fill="${farbe(ph)}"/>`).join('')}
+    ${alt ? linie(alt, 'rb-alt') : ''}${linie(en, 'rb-en')}${linie(st, 'rb-st')}
+  </svg>
+  <ul class="rb-legende"><li><i class="rb-l-st"></i>Stimmung</li><li><i class="rb-l-en"></i>Energie</li>${alt ? '<li><i class="rb-l-alt"></i>Stimmung im Quartal davor</li>' : ''}</ul>
+  <p class="rb-phasen klein-text">${PHASEN_REIHE.map((ph) => `<span><i style="background:${farbe(ph)}"></i>${esc(INHALT.phasen[ph].name)}</span>`).join('')}</p>`;
+}
+
+function rueckblickInhalt(qq) {
+  const sie = S.eigen, m = modellCache();
+  const gr = quartalGrenzen(qq);
+  const r = rueckblickDaten(sie, m, qq);
+  const vorQ = quartalPlus(qq, -1);
+  const vor = rueckblickDaten(sie, m, vorQ);
+  const laeuft = gr.bis >= heute();
+  const g = meineGewohnheiten(sie);
+  const erste = Object.keys(sie.eintraege || {}).filter((d) => hatInhalt(sie.eintraege[d])).sort()[0];
+  const kannZurueck = erste && erste < gr.von;
+  const kopf = `<h2>Dein Rückblick</h2><div class="rb-nav">
+      <button class="rund" data-action="rb-q" data-schritt="-1" aria-label="Vorheriges Quartal" ${kannZurueck ? '' : 'disabled'}>${ICON.zurueck}</button>
+      <p><b>${esc(gr.name)}</b>${laeuft ? '<br><span class="leise">bis heute</span>' : ''}</p>
+      <button class="rund" data-action="rb-q" data-schritt="1" aria-label="Nächstes Quartal" ${laeuft ? 'disabled' : ''}>${ICON.weiter}</button>
+    </div>`;
+  if (r.tage < 8) {
+    return `<div class="rb">${kopf}<p>${r.tage ? `Hier sind erst ${r.tage} ${r.tage === 1 ? 'Tag' : 'Tage'} eingetragen.` : 'Hier ist noch nichts eingetragen.'} Ab etwa zwei Wochen mit Einträgen zeigt dir der Rückblick, wie sich deine Gefühle über den Zyklus verteilen.</p></div>`;
+  }
+  const teile = [];
+  // Das Wichtigste, gute Dinge zuerst
+  const wichtig = [`An ${r.tage} Tagen hast du eingetragen. Danke, dass du dir die Zeit genommen hast.`];
+  const phSt = PHASEN_REIHE.filter((ph) => r.phasen[ph].stimmung.length >= 3).map((ph) => ({ ph, v: schnitt(r.phasen[ph].stimmung) }));
+  if (phSt.length >= 2) {
+    const best = phSt.reduce((a, b) => (b.v > a.v ? b : a));
+    if (best.v >= 3) wichtig.push(`Am besten ging es dir ${PHASE_IN[best.ph]}, meist ${stimmungWort(best.v)}.`);
+  }
+  const gut = Object.entries(r.tags).filter(([t]) => POSITIV_TAGS.has(t) && istKopf(t)).sort((a, b) => b[1] - a[1]);
+  if (gut.length) wichtig.push(`Dein häufigstes gutes Gefühl: ${gut[0][0]} (${malText(gut[0][1])}).`);
+  const topGew = g.alle.filter((x) => r.gew[x.id]).sort((a, b) => r.gew[b.id] - r.gew[a.id])[0];
+  if (topGew) wichtig.push(`„${topGew.name}“ hast du an ${r.gew[topGew.id]} Tagen geschafft.`);
+  teile.push(`<section class="rb-teil"><h3>Das Wichtigste</h3><ul class="rb-punkte">${wichtig.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>`);
+
+  // Gefühle je Phase
+  const phZeilen = PHASEN_REIHE.filter((ph) => r.phasen[ph].tage >= 2).map((ph) => {
+    const P = r.phasen[ph];
+    const top = Object.entries(P.tags).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const st = schnitt(P.stimmung);
+    return `<li class="rb-ph" style="--pf:${farbe(ph)}">
+      <div class="rb-ph-kopf"><span class="perle-mini" style="background:${farbe(ph)}"></span><b>${esc(INHALT.phasen[ph].name)}</b><span class="leise">${P.tage} Tage</span></div>
+      <div class="rb-ph-inhalt">
+        ${st ? `<span class="rb-baer">${BILD.stimmung(Math.round(st))}</span>` : ''}
+        <div>${st ? `<p>Meist ${esc(stimmungWort(st))}</p>` : ''}
+        ${top.length ? `<ul class="mini-tags">${top.map(([t, n]) => `<li><span class="mt-bild">${bildFuer(t)}</span>${esc(t)} <span class="leise">${n}×</span></li>`).join('')}</ul>` : '<p class="klein-text">Keine Gefühle, die öfter vorkamen.</p>'}</div>
+      </div>
+    </li>`;
+  });
+  if (phZeilen.length) teile.push(`<section class="rb-teil"><h3>Deine Gefühle über den Zyklus</h3><ul class="rb-ph-liste">${phZeilen.join('')}</ul></section>`);
+
+  const kurve = rueckblickKurve(r, vor);
+  if (kurve) teile.push(`<section class="rb-teil"><h3>Stimmung und Energie</h3>${kurve}</section>`);
+
+  // Was sich verändert hat (nur wenn das Quartal davor genug Einträge hat)
+  if (vor.tage >= 8) {
+    // Je Phase rechnen, damit ein Quartal mit mehr Periodentagen nicht automatisch „mehr Krämpfe“ zeigt
+    const gemeinsam = PHASEN_REIHE.filter((ph) => r.phasen[ph].tage >= 3 && vor.phasen[ph].tage >= 3);
+    const rate = (d, t) => (gemeinsam.length ? schnitt(gemeinsam.map((ph) => (d.phasen[ph].tags[t] || 0) / d.phasen[ph].tage)) : (d.tags[t] || 0) / d.tage);
+    const alle = new Set([...Object.keys(r.tags), ...Object.keys(vor.tags)]);
+    const mehr = [], weniger = [];
+    for (const t of alle) {
+      const a = rate(vor, t), b = rate(r, t);
+      const hoch = Math.max(a, b), tief = Math.min(a, b);
+      if (Math.max(r.tags[t] || 0, vor.tags[t] || 0) < 4 || hoch - tief < 0.07 || hoch < tief * 1.5) continue;
+      (b > a ? mehr : weniger).push({ t, d: Math.abs(b - a) });
+    }
+    const sort = (l) => l.sort((a, b) => b.d - a.d).map((x) => x.t);
+    const gutMehr = sort(mehr.filter((x) => POSITIV_TAGS.has(x.t))), schwerWeniger = sort(weniger.filter((x) => !POSITIV_TAGS.has(x.t)));
+    const schwerMehr = sort(mehr.filter((x) => !POSITIV_TAGS.has(x.t))), gutWeniger = sort(weniger.filter((x) => POSITIV_TAGS.has(x.t)));
+    const saetze = [];
+    if (gutMehr.length) saetze.push(`Öfter als im Quartal davor: ${aufzaehlen(gutMehr.slice(0, 3))}. Schön.`);
+    if (schwerWeniger.length) saetze.push(`Seltener geworden: ${aufzaehlen(schwerWeniger.slice(0, 3))}.`);
+    const a = schnitt(vor.stimmung), b = schnitt(r.stimmung);
+    if (a && b && b - a >= 0.3) saetze.push('Im Schnitt ging es dir besser als im Quartal davor.');
+    const kopfMehr = schwerMehr.filter(istKopf), koerperMehr = schwerMehr.filter((t) => !istKopf(t));
+    if (kopfMehr.length) saetze.push(`Häufiger als zuvor: ${aufzaehlen(kopfMehr.slice(0, 3))}. Wenn gerade viel los ist, plan dir bewusst Pausen ein. Du musst nicht alles gleichzeitig schaffen.`);
+    if (koerperMehr.length) saetze.push(`Körperlich öfter als zuvor: ${aufzaehlen(koerperMehr.slice(0, 3))}. Wenn dich das belastet, sprich es bei deiner Frauenärztin an.`);
+    if (schwerMehr.length) { /* schon gesagt */ }
+    else if (a && b && a - b >= 0.3) saetze.push('Dieses Quartal war im Schnitt etwas schwerer als das davor. Das ist kein Rückschritt. Manche Monate sind einfach voller.');
+    if (gutWeniger.length && !schwerMehr.length) saetze.push(`Etwas seltener: ${aufzaehlen(gutWeniger.slice(0, 2))}.`);
+    if (!saetze.length) saetze.push('Ziemlich ähnlich wie im Quartal davor. Dein Rhythmus ist stabil.');
+    teile.push(`<section class="rb-teil"><h3>Was sich verändert hat</h3>${saetze.map((x) => `<p>${esc(x)}</p>`).join('')}</section>`);
+  }
+
+  // Gewohnheiten
+  const gewZeilen = g.alle.filter((x) => r.gew[x.id]).sort((a, b) => r.gew[b.id] - r.gew[a.id]).map((x) => {
+    const mg = r.mitGew[x.id];
+    let zusatz = '';
+    if (mg && mg.mit.length >= 5 && mg.ohne.length >= 5) {
+      const d = schnitt(mg.mit) - schnitt(mg.ohne);
+      if (d >= 0.4) zusatz = `An Tagen mit „${x.name}“ ging es dir im Schnitt besser.`;
+    }
+    return `<li><span class="mt-bild">${BILD.gewohnheit(x.icon)}</span><div><b>${esc(x.name)}</b> <span class="leise">an ${r.gew[x.id]} Tagen</span>${zusatz ? `<p class="klein-text">${esc(zusatz)}</p>` : ''}</div></li>`;
+  });
+  if (gewZeilen.length) teile.push(`<section class="rb-teil"><h3>Gewohnheiten</h3><ul class="rb-gew">${gewZeilen.join('')}</ul></section>`);
+
+  // Schlaf
+  if (r.schlaf.length >= 5) {
+    const s = schnitt(r.schlaf);
+    const { viel, wenig } = r.schlafStimmung;
+    const zus = viel.length >= 5 && wenig.length >= 5 && schnitt(viel) - schnitt(wenig) >= 0.4 ? ' Nach Nächten mit 7 Stunden oder mehr ging es dir im Schnitt besser.' : '';
+    teile.push(`<section class="rb-teil"><h3>Schlaf</h3><p>Im Schnitt ${esc(String(Math.round(s * 2) / 2).replace('.', ','))} Stunden pro Nacht.${esc(zus)}</p></section>`);
+  }
+  teile.push('<p class="rb-schluss">Das hier ist dein Muster. Niemand sonst hat genau dieses, und es muss sich mit niemandem messen.</p>');
+  return `<div class="rb">${kopf}${teile.join('')}</div>`;
+}
+function rueckblickBlock() {
+  const h = heute();
+  const q = quartalVon(h);
+  const gr = quartalGrenzen(q);
+  return `<section class="block rueckblick-block">
+    <h2>Rückblick</h2>
+    <p>Alle drei Monate fasst die App zusammen, wie es dir über deinen Zyklus ging: deine Gefühle je Phase, was sich verändert hat und was dir gut tut.</p>
+    <button class="knopf zweit" data-action="rueckblick" data-q="${gr.key}">${esc(QUARTALE[q.q])} ansehen</button>
+  </section>`;
+}
+/* Auf „Heute“: in den ersten drei Wochen eines Quartals ein Hinweis, dass der Rückblick fertig ist */
+function rueckblickHinweis() {
+  const h = heute();
+  const q = quartalVon(h);
+  const gr = quartalGrenzen(q);
+  if (tageZwischen(gr.von, h) > 21) return '';
+  const vq = quartalPlus(q, -1), vgr = quartalGrenzen(vq);
+  if (LS.get('rueckblickGesehen', '') >= vgr.key) return '';
+  const r = rueckblickDaten(S.eigen, modellCache(), vq);
+  if (r.tage < 10) return '';
+  return `<section class="block rb-hinweis">
+    <div class="g-baer">${BILD.baer({ augen: 'gross', mund: 'grinsen', extra: ['funken'], wange: 1 }, 'rbh')}</div>
+    <div><h2>Dein Rückblick ist da</h2><p>${esc(QUARTALE[vq.q])}: wie es dir über deinen Zyklus ging.</p>
+    <button class="knopf" data-action="rueckblick" data-q="${vgr.key}">Ansehen</button></div>
   </section>`;
 }
 
@@ -1315,36 +1858,26 @@ function heuteEr() {
 const hat = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const nurTexte = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === 'string') : []);
 /* Ihr Eintrag, so wie er ihn sehen darf */
-function eintragFuerIhn(e, f) {
-  const zahl = (v, max) => (Number.isInteger(v) && v >= 1 && v <= max ? v : null);
-  const teile = [];
-  if (f.stimmung && zahl(e.stimmung, 5)) teile.push(`Stimmung ${STIMMUNG[e.stimmung - 1]}`);
-  if (f.stimmung && zahl(e.energie, 5)) teile.push(`Energie ${e.energie} von 5`);
-  if (f.lust && zahl(e.lust, 5)) teile.push(`Lust ${e.lust} von 5`);
-  if (f.symptome && Number.isInteger(e.schmerz) && e.schmerz >= 0 && e.schmerz <= 3) teile.push(`Schmerzen: ${['keine', 'leicht', 'mittel', 'stark'][e.schmerz]}`);
-  const sym = f.symptome ? nurTexte(e.symptome) : [];
-  let html = teile.length ? `<p>${teile.map(esc).join(' · ')}</p>` : '';
-  if (sym.length) html += `<p class="chips statisch">${sym.map((s) => `<span class="chip an">${esc(s)}</span>`).join('')}</p>`;
-  if (f.notizen && e.notiz) html += `<p class="we-text">„${esc(e.notiz)}“</p>`;
-  return html;
+function eintragFuerIhn(e, f, sie = S.partner) {
+  return eintragKurz(e, { stimmung: !!f.stimmung, lust: !!f.lust, symptome: !!f.symptome, gewohnheiten: !!f.gewohnheiten, notizen: !!f.notizen }, sie);
 }
 
 function tippsFuerHeute(sie, z, e, w) {
   const f = sie.freigabe || {};
   const out = [];
   if (w) for (const x of nurTexte(w.liste)) if (hat(INHALT.wunschTipps, x)) out.push({ titel: 'Ihr Wunsch: ' + x, text: INHALT.wunschTipps[x], dringend: true });
-  const sym = nurTexte(e?.symptome);
+  const sym = nurTexte(e?.symptome).filter((x) => (istKopf(x) ? f.stimmung : f.symptome));
+  if (e) for (const s of sym) if (hat(INHALT.reaktionen, s)) out.push({ ...INHALT.reaktionen[s], dringend: true });
   if (e && f.symptome) {
-    for (const s of sym) if (hat(INHALT.reaktionen, s)) out.push({ ...INHALT.reaktionen[s], dringend: true });
     if (e.schmerz >= 2 && !sym.includes('Krämpfe')) out.push({ ...INHALT.reaktionen['Krämpfe'], titel: 'Sie hat Schmerzen', dringend: true });
   }
-  if (e && f.symptome && e.blutung === 3) out.push({ ...INHALT.reaktionen.starkeBlutung, dringend: true });
+  if (e && f.symptome && e.blutung >= 3) out.push({ ...INHALT.reaktionen.starkeBlutung, dringend: true });
   if (e && f.zyklus !== false && e.lh === 1) out.push({ titel: 'Ihr Ovulationstest war positiv', text: 'Ihr Eisprung kommt wahrscheinlich in den nächsten ein bis zwei Tagen. Das sind die fruchtbarsten Tage, wichtig fürs Verhüten genauso wie für einen Kinderwunsch.', studien: ['wilcox1995'] });
-  const beschwerden = f.symptome && f.zyklus !== false ? erwarteteBeschwerden(sie, modellCache()) : [];
+  const beschwerden = f.zyklus !== false ? erwarteteBeschwerden(sie, modellCache()).filter((v) => (istKopf(v.symptom) ? f.stimmung : f.symptome)) : [];
   for (const v of beschwerden) {
     if (!hat(INHALT.reaktionen, v.symptom)) continue;
     const r = INHALT.reaktionen[v.symptom];
-    const stimmungsTipp = STIMMUNGS_SYMPTOME.includes(v.symptom) ? ' Sprich sie nicht auf ihren Zyklus an, sei einfach aufmerksam.' : '';
+    const stimmungsTipp = istKopf(v.symptom) ? ' Sprich sie nicht auf ihren Zyklus an, sei einfach aufmerksam.' : '';
     out.push({ titel: `${gross(relativ(v.in))} vielleicht: ${v.symptom}`, text: `Kam bei ${ihrName()} bisher in ${v.zyklen} von ${v.von} Zyklen um diesen Zyklustag. ${r.text}${stimmungsTipp}`, studien: r.studien, vorwarnung: true });
   }
   if (f.zyklus !== false) {
@@ -1442,6 +1975,7 @@ function kalender() {
     </section>`;
     html += musterBlock(sie, m, erIstEr);
   }
+  if (!erIstEr) html += gewohnheitenBlock(S.eigen, versteckt ? null : m) + rueckblickBlock();
   if (!erIstEr) {
     const per = (S.eigen.perioden || []).filter((p) => !p.geloescht).sort((a, b) => (a.start < b.start ? 1 : -1));
     html += `<section class="block">
@@ -1480,7 +2014,9 @@ function tagSheet(datum) {
         if (kurzDavor) knoepfe.push(`<button class="knopf zweit" data-action="periode-ende" data-datum="${datum}">Periode endete an diesem Tag</button>`);
       }
       html += `<div class="sheet-knoepfe">${knoepfe.join('')}</div>`;
-      html += checkinBlock(datum, true);
+      const e = S.eigen.eintraege?.[datum];
+      html += hatInhalt(e) ? eintragKurz(e) : '<p class="leise">Noch nichts eingetragen.</p>';
+      html += `<button class="knopf breit" data-action="eintragen" data-datum="${datum}">${hatInhalt(e) ? 'Eintrag bearbeiten' : 'Eintragen'}</button>`;
     } else {
       html += `<p>Für Tage in der Zukunft kannst du noch nichts eintragen.</p>`;
     }
@@ -2400,8 +2936,7 @@ const AKTION = {
     if (e[f] === null) delete e[f];
     e.geaendert = jetzt();
     geaendert();
-    if (f === 'lh' && $('#sheet').hidden) { const y = window.scrollY; render(true); window.scrollTo(0, y); }
-    else { checkinNeu(d); if (d === heute()) tippsNeu(); }
+    nachEintrag(d, f === 'lh');
   },
   symptom(el) {
     const d = el.dataset.datum, s = el.dataset.wert;
@@ -2410,8 +2945,74 @@ const AKTION = {
     e.symptome = alt.includes(s) ? alt.filter((x) => x !== s) : [...alt, s];
     e.geaendert = jetzt();
     geaendert();
-    checkinNeu(d);
-    if (d === heute()) tippsNeu();
+    nachEintrag(d);
+  },
+  gew(el) {
+    const d = el.dataset.datum, id = el.dataset.wert;
+    const e = (S.eigen.eintraege[d] = S.eigen.eintraege[d] || {});
+    const alt = nurTexte(e.gewohnheiten);
+    e.gewohnheiten = alt.includes(id) ? alt.filter((x) => x !== id) : [...alt, id];
+    if (!e.gewohnheiten.length) delete e.gewohnheiten;
+    e.geaendert = jetzt();
+    geaendert();
+    nachEintrag(d);
+  },
+  schlaf(el) {
+    const d = el.dataset.datum, schritt = Number(el.dataset.wert);
+    const e = (S.eigen.eintraege[d] = S.eigen.eintraege[d] || {});
+    const v = typeof e.schlaf === 'number' ? Math.round((e.schlaf + schritt) * 2) / 2 : 7;
+    if (v <= 0) delete e.schlaf;
+    else e.schlaf = Math.min(14, v);
+    e.geaendert = jetzt();
+    geaendert();
+    nachEintrag(d);
+  },
+  eintragen(el) {
+    UI.ein = { datum: el.dataset.datum || heute(), anpassen: false };
+    sheetAuf(eintragenInhalt(UI.ein.datum), { art: 'eintragen' });
+  },
+  'ein-tag'(el) {
+    if (!UI.ein || el.disabled) return;
+    UI.ein.datum = el.dataset.datum;
+    sheetErneuern(eintragenInhalt(UI.ein.datum));
+    const k = $('.sheet-karte'); if (k) k.scrollTop = 0;
+  },
+  rueckblick(el) {
+    const [y, q] = (el.dataset.q || '').split('-Q').map(Number);
+    UI.rb = Number.isInteger(y) && q >= 1 && q <= 4 ? { y, q: q - 1 } : quartalVon(heute());
+    const gr = quartalGrenzen(UI.rb);
+    if (gr.bis < heute() && LS.get('rueckblickGesehen', '') < gr.key) LS.set('rueckblickGesehen', gr.key);
+    sheetAuf(rueckblickInhalt(UI.rb), { art: 'rueckblick' });
+  },
+  'rb-q'(el) {
+    if (!UI.rb || el.disabled) return;
+    UI.rb = quartalPlus(UI.rb, Number(el.dataset.schritt));
+    sheetErneuern(rueckblickInhalt(UI.rb));
+    const k = $('.sheet-karte'); if (k) k.scrollTop = 0;
+  },
+  'ein-anpassen'() { if (!UI.ein) return; UI.ein.anpassen = !UI.ein.anpassen; sheetErneuern(eintragenInhalt(UI.ein.datum)); },
+  'gew-aktiv'(el) {
+    const id = el.dataset.wert;
+    gewohnheitenSetzen((n) => { n.aktiv = n.aktiv.includes(id) ? n.aktiv.filter((x) => x !== id) : [...n.aktiv, id]; });
+    sheetErneuern(eintragenInhalt(UI.ein.datum));
+  },
+  'gew-neu'() {
+    const name = ($('#gew-neu')?.value || '').trim().slice(0, 30);
+    if (!name) return;
+    if (meineGewohnheiten().alle.some((x) => x.name.toLowerCase() === name.toLowerCase())) { toast('Die gibt es schon.'); return; }
+    const id = 'e-' + uid();
+    gewohnheitenSetzen((n) => { n.eigene.push({ id, name }); n.aktiv.push(id); });
+    sheetErneuern(eintragenInhalt(UI.ein.datum));
+  },
+  'gew-weg'(el) {
+    const id = el.dataset.wert;
+    gewohnheitenSetzen((n) => { n.eigene = n.eigene.filter((x) => x.id !== id); n.aktiv = n.aktiv.filter((x) => x !== id); });
+    sheetErneuern(eintragenInhalt(UI.ein.datum));
+  },
+  'ein-fertig'() {
+    const d = UI.ein?.datum;
+    sheetZu();
+    if (d === heute() && UI.tab === 'heute') setTimeout(() => $('#gehoert')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 260);
   },
   wunsch(el) {
     const x = el.dataset.wert;
@@ -2497,16 +3098,39 @@ const AKTION = {
   'foto-gross'(el) { if (el.src && el.src.startsWith('blob:')) sheetAuf(`<img class="foto-gross" src="${esc(el.src)}" alt="Foto">`, { art: 'foto' }); },
 };
 
+const blattArt = () => (!$('#sheet').hidden && $('#sheet').classList.contains('auf') ? $('#sheet').dataset.art : '');
+function nachEintrag(d, modellGeaendert) {
+  if (blattArt() === 'eintragen') einAktualisieren(d);
+  else if (modellGeaendert && !blattArt()) { const y = window.scrollY; render(true); window.scrollTo(0, y); return; }
+  else checkinNeu(d);
+  if (d === heute() && !blattArt()) tippsNeu();
+}
+function einAktualisieren(datum) {
+  const root = $('#sheet-inhalt .ein');
+  if (!root) return;
+  const e = S.eigen.eintraege?.[datum] || {};
+  const setz = (b, an) => { b.classList.toggle('an', an); b.setAttribute(b.getAttribute('role') === 'radio' ? 'aria-checked' : 'aria-pressed', String(an)); };
+  root.querySelectorAll('[data-action=checkin]').forEach((b) => setz(b, e[b.dataset.feld] === Number(b.dataset.wert)));
+  const sym = nurTexte(e.symptome), gew = nurTexte(e.gewohnheiten);
+  root.querySelectorAll('[data-action=symptom]').forEach((b) => setz(b, sym.includes(b.dataset.wert)));
+  root.querySelectorAll('[data-action=gew]').forEach((b) => setz(b, gew.includes(b.dataset.wert)));
+  const sw = root.querySelector('.schlaf-wert');
+  if (sw) sw.textContent = typeof e.schlaf === 'number' ? String(e.schlaf).replace('.', ',') + ' h' : '– h';
+  root.querySelectorAll('.w-tag').forEach((b) => b.classList.toggle('voll', hatInhalt(S.eigen.eintraege?.[b.dataset.datum])));
+}
 function checkinNeu(datum) {
-  const alt = $('#sheet').hidden ? $('#inhalt #checkin') : $('#sheet-inhalt #checkin');
+  const alt = $('#inhalt #checkin');
   if (!alt) return render();
   const tmp = document.createElement('div');
-  tmp.innerHTML = checkinBlock(datum, !$('#sheet').hidden);
-  const neu = tmp.firstElementChild;
-  const notiz = alt.querySelector('textarea');
-  const fokus = document.activeElement === notiz;
-  alt.replaceWith(neu);
-  if (fokus) neu.querySelector('textarea')?.focus();
+  tmp.innerHTML = checkinBlock(datum);
+  alt.replaceWith(tmp.firstElementChild);
+  const g = $('#inhalt #gehoert');
+  if (g || datum === heute()) {
+    const t2 = document.createElement('div');
+    t2.innerHTML = gehoertBlock(datum) || '<div id="gehoert" hidden></div>';
+    if (g) g.replaceWith(t2.firstElementChild);
+    else $('#inhalt #checkin')?.after(t2.firstElementChild);
+  }
 }
 
 /* ---------- Ereignisse ---------- */
@@ -2806,6 +3430,7 @@ function zusammenfuehren(lokal, remote) {
     o.zyklus = nachZeit(lokal.zyklus, remote.zyklus);
     o.freigabe = nachZeit(lokal.freigabe, remote.freigabe);
     o.wunsch = nachZeit(lokal.wunsch, remote.wunsch);
+    o.gewohnheitenListe = nachZeit(lokal.gewohnheitenListe, remote.gewohnheitenListe);
   }
   return o;
 }
@@ -3264,7 +3889,7 @@ function einladungAusLink() {
   }
   try {
     codeLesen(code);
-    UI.ob = { schritt: 'code', code: code.replace(/^verbinden=/, ''), freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false } };
+    UI.ob = { schritt: 'code', code: code.replace(/^verbinden=/, ''), freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, gewohnheiten: false, notizen: false } };
     navigator.clipboard?.writeText(UI.ob.code).catch(() => {});
   } catch (e) {
     toast(e.message);
@@ -3281,7 +3906,7 @@ function start() {
     } else if (S.eigen && S.config.rolle === 'er') {
       schritt = 'sync';
     }
-    UI.ob = { schritt, rolle: S.config.rolle, name: meinName(), partner: S.config.partnerName, freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, notizen: false, ...(S.eigen?.freigabe || {}) } };
+    UI.ob = { schritt, rolle: S.config.rolle, name: meinName(), partner: S.config.partnerName, freigabe: { zyklus: true, stimmung: true, lust: true, symptome: true, gewohnheiten: false, notizen: false, ...(S.eigen?.freigabe || {}) } };
   }
   statusSetzen(verbunden() ? 'ok' : 'aus');
   render();

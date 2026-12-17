@@ -11,12 +11,15 @@ Die App läuft im Browser auf jedem Handy, lässt sich auf den Home-Bildschirm l
 - Alle Phasen (Periode, Follikelphase, Eisprung, Lutealphase, Vor der Periode) mit Datum für den aktuellen Zyklus
 - Periode mit einem Tipp eintragen, Vorhersage für die nächste Periode mit Spanne und für die fruchtbaren Tage
 - Optional Ovulationstest oder Temperatur eintragen, dann erkennt die App den echten Eisprung
-- Tägliches Befinden: Stimmung, Energie, Lust, Schmerzen, Blutung, Beschwerden, Notiz
-- Vorschau „So fühlst du dich wahrscheinlich“ und „Die nächsten Tage“. Sie passt sich nach ein paar Zyklen an ihre eigenen Einträge an.
+- Eintragen mit selbst gezeichneten Bärchen-Kacheln, getrennt nach **Kopf und Herz** (30 Gefühle: gute, schwere, im Kopf, mit anderen), **Körper** (Schmerzen mit Stärke, Bauch, Haut und Appetit, Blutung in vier Stufen, Schlaf in Stunden) und **Gewohnheiten** zum Abhaken (Vorschläge plus eigene). Dazu ein Tagebuch. Über die Wochenleiste lassen sich auch vergangene Tage nachtragen.
+- Nach dem Eintragen eine kurze Antwort: Sie greift auf, was sie angekreuzt hat, ordnet es ein (am liebsten mit ihren eigenen früheren Zyklen, sonst mit der Phase) und gibt eine kleine Idee. Keine Hormon-Erklärungen, kein Kleinreden. Nach vielen schweren Tagen ein behutsamer Hinweis, mit jemandem zu reden.
+- Gewohnheiten-Tracker im Kalender: ein Punkt pro Tag im aktuellen Zyklus, und in welcher Phase ihr was am leichtesten fällt
+- Rückblick alle drei Monate: Gefühle je Phase, Kurve für Stimmung und Energie im Vergleich zum Quartal davor, was sich verändert hat, Gewohnheiten und Schlaf. Gutes zuerst, kein Vergleich mit anderen. Im neuen Quartal erscheint auf „Heute“ ein Hinweis.
+- Vorschau „Was diese Tage oft bringen“ und „Die nächsten Tage“. Sie passt sich nach ein paar Zyklen an ihre eigenen Einträge an.
 - Essen nach Zyklusphase mit Tageswerten der Deutschen Gesellschaft für Ernährung, Lebensmitteln und Gericht-Ideen
 - Tipps aus Studien, einfach erklärt, mit Quelle und einer Kennzeichnung, wie sicher das Ergebnis ist
 - „Heute wünsche ich mir …“: Wünsche, die er sofort sieht
-- Sie entscheidet, was er sehen darf (Zyklus, Stimmung, Lust, Beschwerden, Notizen)
+- Sie entscheidet, was er sehen darf: Zyklus, Stimmung und Gefühle, Lust, Körper, Gewohnheiten (anfangs aus), Tagebuch (anfangs aus)
 
 **Für ihn**
 - Wo sie im Zyklus ist, wie es ihr wahrscheinlich geht, ihre Wünsche und (wenn sie es freigibt) ihre Einträge
@@ -96,7 +99,7 @@ Mausi schreibt dort nur Artikel, Einkaufsliste und Rezepte hinein, **nichts übe
 - **Stimmung zurückhaltend:** Ob die Stimmung allgemein am Zyklus hängt, ist in der Forschung umstritten; Stress, Schlaf und Alltag wiegen meist schwerer (Romans u. a. 2012). Die typische Stimmungskurve schwankt deshalb nur leicht, ihre eigenen Stimmungswerte zählen halb so stark wie bei Energie oder Schmerzen, und sie selbst bekommt keine Stimmungsprognose und keine Stimmungs-Vorwarnung: Sie spürt ihre Stimmung selbst, und eine Ankündigung kann sie erst auslösen (Ruble 1977).
 - **Dein Rhythmus (ihre Seite, im Kalender):** zuerst ihre starken Phasen, dann was beim Planen hilft (ruhigere Phasen, wiederkehrende Beschwerden mit Zeitpunkt und einem Tipp zum Vorsorgen). Alle Werte nach Phase nur aufgeklappt. Kein Vergleich mit anderen Frauen. Ab Einträgen aus zwei Zyklen.
 - **Vorab-Tipps:** erst wenn es Einträge aus mindestens drei Zyklen um diesen Tag gibt und es in mindestens zwei Dritteln davon so war. Sie bekommt Tipps zum Vorsorgen bei körperlichen Beschwerden und zur Energie (auch „Morgen viel Energie“). Er bekommt zusätzlich Hinweise, wann es ihr bisher oft nicht so gut ging, immer mit dem, was er tun kann, und dem Rat, sie nicht auf ihren Zyklus anzusprechen: Verständnis und Entlastung helfen, „Das ist bestimmt PMS“ belastet (Ussher & Perz).
-- **Freigabe:** Was sie nicht freigibt, fließt auf seinem Handy auch nicht in Vorschau, Muster oder Tipps ein. Beim Schalter „Stimmung und Energie“ steht, dass er vorab Tipps bekommt.
+- **Freigabe:** Was sie nicht freigibt, fließt auf seinem Handy auch nicht in Vorschau, Muster oder Tipps ein. Gefühle hängen am Schalter „Stimmung, Gefühle und Energie“, körperliche Beschwerden und Schlaf am Schalter „Körper“. Beim Stimmungs-Schalter steht, dass er vorab Tipps bekommt. Rückblick und Gewohnheiten-Tracker sieht nur sie.
 
 ## Wie die Daten gespeichert werden
 
@@ -104,7 +107,7 @@ Alles liegt im privaten Repo `mausi-daten`:
 
 | Datei | Wer schreibt | Inhalt |
 |---|---|---|
-| `daten/sie.json` | nur ihr Handy | Perioden, Einträge, Wünsche, Freigaben, ihre Nachrichten |
+| `daten/sie.json` | nur ihr Handy | Perioden, Einträge (mit Gefühlen, Gewohnheiten, Schlaf, Tagebuch), ihre Gewohnheiten-Auswahl, Wünsche, Freigaben, ihre Nachrichten |
 | `daten/er.json` | nur sein Handy | seine Nachrichten, Herzen, „gelesen“ |
 | `daten/fotos/*.jpg` | wer das Foto schickt | Fotos, auf höchstens 1600 Pixel verkleinert |
 
@@ -127,4 +130,4 @@ Der Token liegt nur auf dem jeweiligen Handy. Unter Einstellungen, „Alles auf 
 
 ## Weiterentwickeln
 
-Kein Build-Schritt. `index.html`, `style.css`, `app.js` (Logik und Ansichten), `inhalt.js` (alle Texte, Studien, Nährstoffe), `sw.js` (offline). Schrift: Fraunces (SIL Open Font License, `fonts/OFL.txt`). QR-Codes erzeugen: qrcode-generator von Kazuhiko Arase (MIT). QR-Codes lesen: jsQR von Cosmo Wolfe (Apache 2.0, `vendor/jsQR-LICENSE.txt`).
+Kein Build-Schritt. `index.html`, `style.css`, `app.js` (Logik und Ansichten), `inhalt.js` (alle Texte, Studien, Nährstoffe), `bilder.js` (die selbst gezeichneten Bärchen und Symbole als SVG, ohne Bilddateien), `sw.js` (offline). Schrift: Fraunces (SIL Open Font License, `fonts/OFL.txt`). QR-Codes erzeugen: qrcode-generator von Kazuhiko Arase (MIT). QR-Codes lesen: jsQR von Cosmo Wolfe (Apache 2.0, `vendor/jsQR-LICENSE.txt`).

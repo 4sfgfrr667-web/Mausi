@@ -541,3 +541,145 @@ details.manuell summary { cursor: pointer; color: var(--ink-2); padding: 6px 0; 
 .planen-liste li { margin: 6px 0; }
 .alle-werte { margin-top: 12px; }
 .alle-werte summary { cursor: pointer; color: var(--ink-2); padding: 6px 0; }
+
+/* ---------- Bilder (bilder.js) ---------- */
+.bild { width: 100%; height: 100%; display: block; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.bild .b2 { opacity: .45; stroke-width: 1; }
+.bild .bf { fill: var(--kachel-fuell, var(--surface)); stroke: none; }
+.bild .bf.strichig { stroke: currentColor; stroke-width: 1.3; }
+.bild .voll { fill: currentColor; stroke: none; }
+.bild .glanz { fill: var(--surface); stroke: none; }
+.bild .nase { fill: currentColor; stroke: none; }
+.bild .mund { fill: currentColor; stroke: currentColor; stroke-width: 1.2; }
+.bild .wange { fill: var(--c-periode); opacity: .28; stroke: none; }
+.bild .rotfuell { fill: var(--c-periode); stroke: none; }
+.bild .blaufuell { fill: #6FA8DC; stroke: none; opacity: .9; }
+.bild .gruen { stroke: var(--c-follikel); }
+.bild .akzent { stroke: var(--akzent, var(--c-periode)); }
+.bild .akzent-fuell { fill: var(--akzent, var(--c-periode)); stroke: none; }
+.bild .dick { stroke-width: 2.4; }
+.bild .duenn { stroke-width: 1; opacity: .6; }
+.bild .schrift { fill: currentColor; stroke: none; font: 700 9px var(--sans); }
+.bild .schrift.klein { font-size: 6.5px; }
+.bild .orange { fill: #F0A35E; stroke: none; }
+
+/* ---------- Eintragen ---------- */
+.sheet[data-art="eintragen"] .sheet-karte { height: 94vh; max-height: 94vh; padding-top: 0; }
+.ein-kopf { position: sticky; top: 0; z-index: 2; background: var(--bg); margin: 0 -20px; padding: 18px 20px 10px; border-bottom: 1px solid var(--line); }
+.ein-titel { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sheet[data-art="eintragen"] .sheet-zu { display: none; }
+.ein-titel .knopf { white-space: nowrap; flex: none; }
+.ein-titel h2 { margin: 0; font-size: 22px; }
+.knopf.klein { padding: 8px 16px; font-size: 15px; min-height: 0; }
+.woche { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 12px 0 6px; }
+.w-tag { display: grid; justify-items: center; gap: 1px; padding: 6px 0 7px; border-radius: 12px; border: 1.5px solid transparent; background: none; color: var(--ink); font: 600 16px var(--sans); position: relative; }
+.w-tag small { font: 500 11px var(--sans); color: var(--ink-2); }
+.w-tag.heute { border-color: var(--line); }
+.w-tag.an { background: var(--ink); color: var(--bg); }
+.w-tag.an small { color: inherit; opacity: .8; }
+.w-tag.voll::after { content: ''; position: absolute; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--c-periode); }
+.w-tag:disabled { opacity: .35; }
+.ein-phase { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
+.ein-teil, .ein-bereich { margin-top: 22px; }
+.ein-teil h3, .ein h4 { font: 650 15px var(--sans); margin: 16px 0 8px; }
+.ein-teil h3 { margin-top: 0; }
+.ein-bereich { border-radius: 22px; padding: 4px 14px 14px; background: color-mix(in srgb, var(--akzent) 6%, var(--bg)); border: 1px solid color-mix(in srgb, var(--akzent) 18%, var(--bg)); }
+.bereich { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 14px 0 0; }
+.bereich-zeile { display: flex; align-items: baseline; justify-content: space-between; }
+.kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 7px; }
+.kacheln.k-skala { grid-template-columns: repeat(var(--n, 5), 1fr); }
+.kachel {
+  --kachel-fuell: var(--surface);
+  display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0;
+  padding: 8px 4px 8px; border-radius: 16px; cursor: pointer;
+  background: var(--surface); color: var(--ink);
+  border: 1.5px solid color-mix(in srgb, var(--akzent, var(--c-luteal)) 22%, var(--line));
+  font: 500 12.5px/1.2 var(--sans); text-align: center; hyphens: manual;
+  transition: background .12s, border-color .12s, transform .08s;
+}
+.kachel:active { transform: scale(.96); }
+.k-bild { width: min(48px, 100%); aspect-ratio: 1; }
+.k-text { overflow-wrap: break-word; word-break: normal; max-width: 100%; }
+.kachel.an { --kachel-fuell: color-mix(in srgb, var(--akzent, var(--c-luteal)) 16%, var(--surface)); background: color-mix(in srgb, var(--akzent, var(--c-luteal)) 16%, var(--surface)); border-color: var(--akzent, var(--c-luteal)); box-shadow: inset 0 0 0 1px var(--akzent, var(--c-luteal)); font-weight: 650; }
+.kachel:focus-visible { outline: 3px solid var(--akzent, var(--c-luteal)); outline-offset: 2px; }
+.ein-teil:nth-of-type(1) { --akzent: var(--c-luteal); }
+.ein-teil:nth-of-type(2) { --akzent: var(--c-eisprung); }
+.kacheln.k-skala.schnell { gap: 6px; margin: 4px 0 12px; --akzent: var(--c-luteal); }
+.kachel.klein { padding: 6px 2px; font-size: 11.5px; }
+.kachel.klein .k-bild { width: min(40px, 100%); }
+.chips.stark { align-items: center; margin-top: 10px; }
+.chip-label { font-size: 14px; color: var(--ink-2); margin-right: 4px; }
+.schlaf { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.schlaf-wert { font: 650 20px var(--sans); min-width: 4ch; text-align: center; }
+.gew-anpassen { background: var(--surface); border-radius: 16px; padding: 10px 12px; margin: 10px 0 12px; }
+.zeile-mit-knopf { display: flex; align-items: flex-end; gap: 8px; }
+.zeile-mit-knopf .feld { flex: 1; margin-bottom: 0; }
+.ein .eisprung-zeichen { margin-top: 14px; }
+.ein-fertig { margin-top: 20px; }
+.mini-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 8px 0; }
+.mini-tags li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 3px 4px; border-radius: 999px; font-size: 13.5px; background: var(--surface); border: 1px solid var(--line); }
+.mt-bild { width: 24px; height: 24px; display: inline-block; --kachel-fuell: var(--surface); }
+.mini-tags.mt-kopf { --akzent: var(--c-luteal); }
+.mini-tags.mt-koerper { --akzent: var(--c-periode); }
+.mini-tags.mt-gew { --akzent: var(--c-follikel); }
+.ein-kurz { margin: 6px 0 12px; }
+.ein-notiz { font-style: italic; color: var(--ink-2); margin: 6px 0; }
+.gehoert { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: start; background: color-mix(in srgb, var(--c-luteal) 8%, var(--surface)); border-radius: 22px; padding: 16px; }
+.gehoert h2 { font-size: 19px; margin: 2px 0 6px; }
+.gehoert p { margin: 4px 0; }
+.g-baer { width: 64px; height: 64px; color: var(--ink); --kachel-fuell: var(--surface); }
+@media (max-width: 360px) {
+  .kacheln { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+  .kachel { font-size: 11.5px; }
+  .k-bild { width: min(40px, 100%); }
+  .kacheln.k-skala { gap: 5px; }
+  .kacheln.k-skala .kachel { font-size: 10.5px; padding: 6px 2px; }
+  .kachel.klein { font-size: 10.5px; }
+}
+
+/* ---------- Gewohnheiten und Rückblick ---------- */
+.gz-liste { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 14px; }
+.gz-kopf { display: flex; align-items: center; gap: 8px; }
+.gz-kopf .leise { margin-left: auto; font-size: 14px; }
+.gz-punkte { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px 32px; }
+.gp { width: 10px; height: 10px; border-radius: 50%; background: var(--line); opacity: .55; }
+.gp.gp-offen { opacity: 1; background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
+.gp.gp-an { background: var(--pf); opacity: 1; }
+.gz .klein-text { margin: 2px 0 0 32px; }
+.rb-nav { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; text-align: center; margin: 10px 0 6px; padding: 8px; border-radius: 18px; background: var(--surface); }
+.rb-nav p { margin: 0; line-height: 1.3; }
+.rb-nav .rund:disabled { opacity: .3; }
+.rb-teil { margin-top: 24px; }
+.rb-teil h3 { font-family: var(--serif); font-size: 20px; font-weight: 600; margin: 0 0 10px; }
+.rb-punkte { padding-left: 20px; margin: 0; }
+.rb-punkte li { margin: 6px 0; }
+.rb-ph-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.rb-ph { border-radius: 18px; padding: 12px 14px; background: color-mix(in srgb, var(--pf) 8%, var(--surface)); border: 1px solid color-mix(in srgb, var(--pf) 22%, var(--bg)); }
+.rb-ph-kopf { display: flex; align-items: center; gap: 8px; }
+.rb-ph-kopf .leise { margin-left: auto; font-size: 14px; }
+.rb-ph-inhalt { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.rb-ph-inhalt p { margin: 0 0 4px; }
+.rb-baer { width: 44px; height: 44px; flex: none; --kachel-fuell: var(--surface); }
+.rb-kurve { width: 100%; height: auto; display: block; }
+.rb-gitter { stroke: var(--line); stroke-width: 1; }
+.rb-achse { font: 500 11px var(--sans); fill: var(--ink-2); }
+.rb-st { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.rb-st-p { fill: var(--ink); }
+.rb-en { fill: none; stroke: var(--ink-2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rb-en-p { fill: var(--bg); stroke: var(--ink-2); stroke-width: 1.8; }
+.rb-alt { fill: none; stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 3 4; opacity: .55; }
+.rb-alt-p { fill: var(--ink-2); opacity: .4; }
+.rb-legende { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; margin: 4px 0; font-size: 13.5px; color: var(--ink-2); }
+.rb-legende i { display: inline-block; width: 16px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+.rb-legende .rb-l-st { border-color: var(--ink); }
+.rb-legende .rb-l-en { border-color: var(--ink-2); border-top-width: 2px; }
+.rb-legende .rb-l-alt { border-top: 2px dashed var(--ink-2); opacity: .6; }
+.rb-phasen { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.rb-phasen i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.rb-gew { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.rb-gew li { display: flex; gap: 10px; align-items: flex-start; }
+.rb-gew p { margin: 2px 0 0; }
+.rb-schluss { margin-top: 26px; font-family: var(--serif); font-size: 17px; color: var(--ink-2); }
+.rb-hinweis { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: start; background: color-mix(in srgb, var(--c-follikel) 9%, var(--surface)); border-radius: 22px; padding: 16px; }
+.rb-hinweis h2 { font-size: 19px; margin: 2px 0 4px; }
+.rb-hinweis p { margin: 0 0 10px; }
