@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3916,7 +3916,12 @@ function start() {
   window.addEventListener('online', () => { if (verbunden()) sync(); });
   let tag = heute();
   setInterval(() => { if (heute() !== tag) { tag = heute(); render(); } }, 60000);
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      /* Auch beim Zurückkehren in die offene App nach einer neuen Version schauen */
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 }
 
 $('#sync-punkt').addEventListener('click', () => AKTION.einstellungen());
