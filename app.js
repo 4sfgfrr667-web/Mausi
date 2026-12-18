@@ -1,7 +1,7 @@
 /* Mausi – Zyklus-App für zwei. Kein Build-Schritt, läuft direkt im Browser. */
 'use strict';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -40,7 +40,7 @@ function uhrzeit(ts) {
 }
 function stabil(x) {
   if (Array.isArray(x)) return '[' + x.map(stabil).join(',') + ']';
-  if (x && typeof x === 'object') return '{' + Object.keys(x).sort().map((k) => JSON.stringify(k) + ':' + stabil(x[k])).join(',') + '}';
+  if (x && typeof x === 'object') return '{' + Object.keys(x).filter((k) => x[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + stabil(x[k])).join(',') + '}';
   return JSON.stringify(x);
 }
 function bytesZuB64(bytes) {
@@ -60,9 +60,13 @@ const b64url = (t) => bytesZuB64(textZuBytes(t)).replace(/\+/g, '-').replace(/\/
 const ausB64url = (t) => new TextDecoder().decode(b64zuBytes(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)));
 
 /* ---------- Speicher ---------- */
+let allesGeloescht = false; /* nach „Alles löschen“ schreibt auch ein noch laufender Sync nichts mehr zurück */
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('mausi.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('mausi.' + k, JSON.stringify(v)); } catch (e) { console.warn(e); } },
+  set(k, v) {
+    if (allesGeloescht) return true;
+    try { localStorage.setItem('mausi.' + k, JSON.stringify(v)); return true; } catch (e) { console.warn(e); return false; }
+  },
   del(k) { localStorage.removeItem('mausi.' + k); },
 };
 
@@ -72,11 +76,17 @@ const S = {
   partner: LS.get('partner', null),
   meta: LS.get('meta', null) || { dirty: false, eigenSha: null, eigenEtag: null, partnerEtag: null, letzterSync: 0, fehler: null, gesehen: {}, zuLoeschen: [] },
 };
+let speicherVoll = false;
 function speichern() {
   LS.set('config', S.config);
-  LS.set('eigen', S.eigen);
-  LS.set('partner', S.partner);
-  LS.set('meta', S.meta);
+  const eigenOk = LS.set('eigen', S.eigen);
+  const partnerOk = LS.set('partner', S.partner);
+  /* Passt etwas nicht mehr in den Gerätespeicher, liegt dort noch der alte Stand. Dann den Merker „schon geladen“ weglassen,
+     damit die App beim nächsten Start alles frisch aus dem Repo holt, statt den alten Stand für den neuesten zu halten. */
+  LS.set('meta', { ...S.meta, ...(eigenOk ? {} : { eigenEtag: null }), ...(partnerOk ? {} : { partnerEtag: null }) });
+  const voll = !eigenOk || !partnerOk;
+  if (voll && !speicherVoll) setTimeout(() => toast(verbunden() ? 'Der Speicher auf diesem Handy ist voll. Lass die App offen, bis alles synchronisiert ist, und mach Platz.' : 'Der Speicher auf diesem Handy ist voll. Neue Einträge gehen beim Schließen verloren.'), 300);
+  speicherVoll = voll;
 }
 
 const UI = {
@@ -1133,11 +1143,12 @@ function tippsFuerSie(sie, m) {
   const e = sie.eintraege?.[heute()];
   if (e && !e.geloescht) {
     const sym = nurTexte(e.symptome);
+    /* zuerst, damit der Hinweis auf die Ärztin nie hinter vielen Beschwerden verschwindet */
+    if (e.blutung >= 3) out.push(mit(INHALT.hilfeSie.starkeBlutung, { dringend: true }));
     for (const x of sym) if (hat(INHALT.hilfeSie, x)) out.push(mit(INHALT.hilfeSie[x], { dringend: true }));
     if (e.schmerz >= 2 && !sym.includes('Krämpfe')) out.push(mit(INHALT.hilfeSie['Krämpfe'], { titel: 'Gegen die Schmerzen', dringend: true }));
     if (e.energie && e.energie <= 2 && !sym.includes('Müde')) out.push(mit(INHALT.hilfeSie['Müde'], { dringend: true }));
     if (e.stimmung && e.stimmung <= 2 && !sym.includes('Traurig')) out.push(mit(INHALT.hilfeSie['Traurig'], { titel: 'Nicht dein bester Tag', dringend: true }));
-    if (e.blutung >= 3) out.push(mit(INHALT.hilfeSie.starkeBlutung, { dringend: true }));
     if (e.lh === 1) out.push(mit(INHALT.hilfeSie.lhPositiv));
   }
   const beschwerden = erwarteteBeschwerden(sie, m).filter((v) => !istKopf(v.symptom));
@@ -1865,13 +1876,13 @@ function eintragFuerIhn(e, f, sie = S.partner) {
 function tippsFuerHeute(sie, z, e, w) {
   const f = sie.freigabe || {};
   const out = [];
+  if (e && f.symptome && e.blutung >= 3) out.push({ ...INHALT.reaktionen.starkeBlutung, dringend: true });
   if (w) for (const x of nurTexte(w.liste)) if (hat(INHALT.wunschTipps, x)) out.push({ titel: 'Ihr Wunsch: ' + x, text: INHALT.wunschTipps[x], dringend: true });
   const sym = nurTexte(e?.symptome).filter((x) => (istKopf(x) ? f.stimmung : f.symptome));
   if (e) for (const s of sym) if (hat(INHALT.reaktionen, s)) out.push({ ...INHALT.reaktionen[s], dringend: true });
   if (e && f.symptome) {
     if (e.schmerz >= 2 && !sym.includes('Krämpfe')) out.push({ ...INHALT.reaktionen['Krämpfe'], titel: 'Sie hat Schmerzen', dringend: true });
   }
-  if (e && f.symptome && e.blutung >= 3) out.push({ ...INHALT.reaktionen.starkeBlutung, dringend: true });
   if (e && f.zyklus !== false && e.lh === 1) out.push({ titel: 'Ihr Ovulationstest war positiv', text: 'Ihr Eisprung kommt wahrscheinlich in den nächsten ein bis zwei Tagen. Das sind die fruchtbarsten Tage, wichtig fürs Verhüten genauso wie für einen Kinderwunsch.', studien: ['wilcox1995'] });
   const beschwerden = f.zyklus !== false ? erwarteteBeschwerden(sie, modellCache()).filter((v) => (istKopf(v.symptom) ? f.stimmung : f.symptome)) : [];
   for (const v of beschwerden) {
@@ -1937,7 +1948,8 @@ function kalender() {
     }
     if (ds === h) { cls += ' k-heute'; label += ', heute'; }
     const e = sie?.eintraege?.[ds];
-    const hatEintrag = e && !e.geloescht && (!erIstEr || f.stimmung || f.symptome || f.lust);
+    /* Bei ihm nur, wenn er an dem Tag wirklich etwas sehen darf */
+    const hatEintrag = e && !e.geloescht && (!erIstEr || !!eintragFuerIhn(e, f, sie));
     zellen += `<button class="${cls}" style="${stil}" data-action="tag" data-datum="${ds}" aria-label="${esc(label)}"><span>${d}</span>${hatEintrag ? '<i class="k-punkt"></i>' : ''}</button>`;
   }
   let html = `<section class="block kalender">
@@ -2500,6 +2512,14 @@ function periodeStart(datum) {
     vorher.ende = plus(vorher.start, Math.min((m?.P || 5) - 1, abstand - 1));
     vorher.geaendert = t;
   }
+  /* Kurz danach steht schon ein Beginn: dieselbe Periode, sie hat nur früher angefangen */
+  const danach = sie.perioden.filter((p) => !p.geloescht && p.start > datum && tageZwischen(datum, p.start) < 10).sort((a, b) => (a.start < b.start ? -1 : 1))[0];
+  if (danach) {
+    danach.start = datum;
+    danach.geaendert = t;
+    geaendert();
+    return toast(`Beginn auf den ${datumKurz(datum)} geändert.`);
+  }
   sie.perioden.push({ id: uid(), start: datum, ende: null, geaendert: t });
   geaendert();
   toast(datum === heute() ? 'Eingetragen. Gute Besserung, falls es zieht.' : 'Periode eingetragen.');
@@ -2512,6 +2532,11 @@ function periodeEnde(datum) {
   p.geaendert = jetzt();
   geaendert();
   toast('Periode als beendet eingetragen.');
+}
+
+/* Seine Sicherung enthält von ihr nur, was für ihn bestimmt ist: Name und Nachrichten, keine Einträge aus ihrem Kalender */
+function nurSichtbaresVonIhr(p) {
+  return p ? { rolle: p.rolle, profil: p.profil, nachrichten: p.nachrichten, reaktionen: p.reaktionen } : null;
 }
 
 /* ---------- Aktionen ---------- */
@@ -2859,7 +2884,7 @@ const AKTION = {
     sheetAuf(einstellungen(), { art: 'einstellungen' });
   },
   export() {
-    const daten = { exportiert: new Date().toISOString(), version: VERSION, eigen: S.eigen, partner: S.partner };
+    const daten = { exportiert: new Date().toISOString(), version: VERSION, eigen: S.eigen, partner: rolle() === 'er' ? nurSichtbaresVonIhr(S.partner) : S.partner };
     const blob = new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -2870,6 +2895,7 @@ const AKTION = {
   },
   async 'alles-loeschen'() {
     if (!confirm('Alle Daten und den Token auf diesem Gerät löschen? Was schon im Repo liegt, bleibt dort.')) return;
+    allesGeloescht = true;
     for (const k of ['config', 'eigen', 'partner', 'meta']) LS.del(k);
     try { indexedDB.deleteDatabase('mausi'); } catch {}
     location.hash = '';
@@ -3455,6 +3481,7 @@ function statusSetzen(s) {
 }
 
 async function sync() {
+  if (allesGeloescht) return;
   if (!verbunden()) { statusSetzen('aus'); return; }
   if (syncLaeuft) { syncNochmal = true; return; }
   syncLaeuft = true;
@@ -3551,8 +3578,14 @@ async function fotosHochladen() {
     const blob = await DB.get('ausstehend', pfad);
     if (blob) {
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      /* Ein Konflikt heißt: Das Foto liegt schon im Repo (z. B. nach einem abgebrochenen Sync). */
-      await GH.schreiben(pfad, bytes, null, commitText() + ' (Foto)');
+      /* Ein Konflikt heißt: Das Foto liegt schon im Repo (z. B. nach einem abgebrochenen Sync), oder es hat gerade jemand anders gespeichert.
+         Darum nachsehen und notfalls noch einmal versuchen. */
+      for (let versuch = 0; ; versuch++) {
+        const w = await GH.schreiben(pfad, bytes, null, commitText() + ' (Foto)');
+        if (!w.konflikt || (await GH.lesen(pfad)).status === 200) break;
+        if (versuch >= 3) throw new GhFehler('Das Foto ist noch nicht hochgeladen. Die App versucht es gleich noch einmal.');
+        await new Promise((ok) => setTimeout(ok, 700 * (versuch + 1)));
+      }
       await DB.set('fotos', pfad, blob);
       await DB.del('ausstehend', pfad);
     }
